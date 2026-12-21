@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  允许明文 HTTP。
+
+  这是自托管工具：服务器地址由用户在登录页自己填（例如内网 http://192.168.1.10:8089）。
+  Android 的 domain-config 只认具体主机名、不认网段，用户改网段就断——所以全局放开，
+  外网那一档建议用 HTTPS（反代 + 证书）。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
