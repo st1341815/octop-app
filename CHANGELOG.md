@@ -19,6 +19,13 @@
 - **请求失败自动重试一次**：`request()` 拆出 `requestOnce()`，捕到 `java.io.IOException`（含超时）→ `invalidateBase()` → 重新解析地址再试一次，第二次还失败才抛给调用方（最多 1 次，不会循环）。
 - 版本 `versionName 1.1.5` / `versionCode 10`。
 
+构建/签名（同日修复）：
+- v1.1.4 / v1.1.5 首次上传的 APK 是用**换过 HOME 后 AGP 新生成的 debug 证书**签的（`$HOME/.android/debug.keystore`），
+  与 v1.1.1–v1.1.3 的证书（SHA-256 `13677ef5…c113f`）不同 → 覆盖安装报「与已安装的应用签名不同」。
+- 修法：`android/local.properties`（gitignored）加一行 `debugKeystore=<原 debug.keystore 绝对路径>`，
+  `app/build.gradle.kts` 的 `signingConfigs.getByName("debug")` 读它并把 `storeFile` 钉死；
+  v1.1.4 / v1.1.5 的 APK 已用原证书**重新构建并替换**到 release（版本号没变），可直接覆盖安装。
+
 说明：`uploadAttachment()` / `fetchBytes()` 这次没加重试（前者一趟 multipart 失败重发可能重复上传，后者失败本来就降级成文件名）；网络切换后它们下一次调用会走新的 `baseUrl()`。
 
 ### v1.1.4 — 开源发布前的脱敏

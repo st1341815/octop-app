@@ -48,6 +48,11 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties     # 或用 ANDROID_HOME
 # → android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+> 覆盖安装报「与已安装的应用签名不同」，基本只有一个原因：**用了另一把 debug 证书**。
+> AGP 默认用 `$HOME/.android/debug.keystore`，换过 HOME / CI / 沙箱就会生成新证书。
+> 想固定住证书，在 `android/local.properties` 里加 `debugKeystore=/绝对路径/debug.keystore`
+> （build 脚本会把它应用到 debug signingConfig；不配就还是走 AGP 默认）。
+
 想让构建顺手把 APK 归档到别处（并从 `build/` 移走、按 `octop-android-client-v<版本>-debug.apk` 命名，644）：
 在 `android/local.properties` 里加一行 `apkArchiveDir=/你的/归档目录`（或设环境变量 `APK_ARCHIVE_DIR`，
 配 `0` 关闭）。`assembleDebug` 末尾的 `archiveDebugApk` 任务负责搬，没配就留在 `build/` 下。

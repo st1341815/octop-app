@@ -5,6 +5,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+// 本机配置（android/local.properties，gitignored，不进仓库）：sdk.dir / apkArchiveDir / debugKeystore
+val localProps: Map<String, String> = rootProject.file("local.properties")
+    .takeIf { it.exists() }
+    ?.readLines()
+    ?.mapNotNull { l ->
+        val i = l.indexOf('=')
+        if (i <= 0 || l.trimStart().startsWith("#")) null else l.substring(0, i).trim() to l.substring(i + 1).trim()
+    }?.toMap() ?: emptyMap()
+
 android {
     namespace = "com.octop.mobile"
     compileSdk = 35
@@ -17,9 +26,26 @@ android {
         versionName = "1.1.5"
     }
 
+    signingConfigs {
+        // 钉死 debug 证书：AGP 默认用 $HOME/.android/debug.keystore，只要 HOME 变了（比如 CI/沙箱）
+        // 就会生成一把新证书 → 覆盖安装报「与已安装的应用签名不同」。配了 debugKeystore 就只用这一把。
+        getByName("debug") {
+            localProps["debugKeystore"]?.takeIf { it.isNotBlank() }?.let { p ->
+                val ks = file(p)
+                if (ks.exists()) {
+                    storeFile = ks
+                    storePassword = "android"
+                    keyAlias = "androiddebugkey"
+                    keyPassword = "android"
+                }
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             // 第一版交付 debug 包（直接安装）。签名/混淆留到分发需求出现时再说。
