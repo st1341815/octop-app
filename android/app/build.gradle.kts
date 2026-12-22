@@ -73,3 +73,52 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
 }
+
+// ---- 出包归档：APK 生成后移动到外部目录，不留在仓库目录下 ----
+// 归档目录（以及其它本机配置）配在 android/local.properties（gitignored，不进仓库）：
+//   apkArchiveDir=/path/to/archive
+// 没配（或配 0）就不归档，产物留在 build/ 下。也可用环境变量 APK_ARCHIVE_DIR 覆盖。
+val apkArchiveDir: String? = run {
+    // 注意：build 脚本里 `java` 被 Java 插件扩展遮住，不能用 java.util.Properties，手写 key=value 解析
+    val f = rootProject.file("local.properties")
+    val fromFile = if (f.exists()) {
+        f.readLines().map { it.trim() }
+            .firstOrNull { it.startsWith("apkArchiveDir=") }
+            ?.substringAfter("=")?.trim()
+    } else null
+    (fromFile?.ifEmpty { null } ?: System.getenv("APK_ARCHIVE_DIR"))
+        ?.trim()?.takeIf { it.isNotEmpty() && it != "0" }
+}
+
+tasks.register("archiveDebugApk") {
+    group = "build"
+    description = "把 debug APK 移动到 apkArchiveDir 并删掉 build/ 下的副本"
+    val archDir = apkArchiveDir
+    val vName = android.defaultConfig.versionName ?: "0"
+    onlyIf { archDir != null }
+    doLast {
+        val out = layout.buildDirectory.dir("outputs/apk/debug").get().asFile
+        val apks = out.listFiles { f -> f.isFile && f.name.endsWith(".apk") } ?: emptyArray()
+        if (apks.isEmpty()) {
+            logger.lifecycle("archiveDebugApk: $out 下没有 APK，跳过")
+            return@doLast
+        }
+        val targetDir = file(archDir!!).apply { mkdirs() }
+        apks.forEach { apk ->
+            val dest = File(targetDir, "octop-android-client-v$vName-debug.apk")
+            apk.copyTo(dest, overwrite = true)
+            // 权限对齐其它归档产物：rw-r--r--（这里 `java` 被 Java 插件扩展遮住，不能用 java.nio；
+            // 先全部清掉写位再只给 owner：setWritable(true, false) 会变成 rw-rw-rw-）
+            dest.setExecutable(false, false)
+            dest.setWritable(false, false)
+            dest.setWritable(true, true)
+            dest.setReadable(true, false)
+            apk.delete()
+            logger.lifecycle("archiveDebugApk: ${dest.absolutePath} (${dest.length()} B)")
+        }
+    }
+}
+
+// assembleDebug 由 AGP 在 afterEvaluate 才注册，configuration 阶段不能 named()，用 matching
+//
+tasks.matching { it.name == "assembleDebug" }.configureEach { finalizedBy("archiveDebugApk") }

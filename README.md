@@ -48,6 +48,10 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties     # 或用 ANDROID_HOME
 # → android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
+想让构建顺手把 APK 归档到别处（并从 `build/` 移走、按 `octop-android-client-v<版本>-debug.apk` 命名，644）：
+在 `android/local.properties` 里加一行 `apkArchiveDir=/你的/归档目录`（或设环境变量 `APK_ARCHIVE_DIR`，
+配 `0` 关闭）。`assembleDebug` 末尾的 `archiveDebugApk` 任务负责搬，没配就留在 `build/` 下。
+
 安装：
 
 ```bash
