@@ -75,6 +75,8 @@ class ChatSocket(
     private val netCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             if (!closed && ws == null) {
+                // 切网（WiFi ↔ 蜂窝）后 60 秒缓存里的旧地址多半已经不可达：立刻作废重探，别先拿旧地址打一轮
+                api.invalidateBase()
                 reconnectJob?.cancel()
                 reconnectJob = null
                 attempt = 0

@@ -1,6 +1,6 @@
 # Octop for Android
 
-![release](https://img.shields.io/badge/release-v1.1.4-blue)
+![release](https://img.shields.io/badge/release-v1.1.5-blue)
 ![platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3ddc84)
 ![lang](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff)
 
@@ -17,7 +17,7 @@
 ## 功能
 
 - **登录**：用户名 + 密码 → `POST /api/auth/login`；token 存 `EncryptedSharedPreferences`（Keystore AES-256，异常自动降级，不让 App 起不来），响应头 `X-Octop-Access-Token` 走滑窗续签。
-- **网络模式**：`自动 / 内网 / 外网` 三选一。自动模式先探 `GET /api/health` 选活地址并记住（60s 缓存），下次先试上次成功的那个；两个地址随时可改。
+- **网络模式**：`自动 / 内网 / 外网` 三选一。自动模式**并行**探 `GET /api/health`（上次成功地址 → 内网 → 外网，去重后一起探，最多等 5s）选活地址并记住（成功缓存 60s；全不通的兜底值只缓存 5s、不覆盖「上次成功地址」）；切网立即作废重探；请求遇到网络错误自动换地址重试一次。两个地址随时可改。
 - **专家列表 → 会话列表 → 会话页**：新建 / 删除会话；历史消息向上翻页（`GET .../history?limit&offset`），正文实时流式到达。
 - **思考过程**：折叠（默认）/ 默认展开 / 不显示 三档；展开限高可滚动，标注「草稿 · 仅供参考」。
 - **模型切换**：顶栏下拉选模型（`GET /api/providers/resolved`），选中即生效（本轮 `user_turn` 带 `model` 覆盖）并写回线程（`PATCH .../threads/{id}` 粘性，换端也认）。
@@ -100,6 +100,6 @@ CHANGELOG.md                   # 每个版本的根因与实测记录
 
 ## 版本
 
-- 当前：**v1.1.4** — 默认地址改为通用示例（`192.168.1.10:8089` / `octop.example.com:8443`），仓库不含真实部署信息
+- 当前：**v1.1.5** — 自动模式（AUTO）外网解析修复：并行探活 / 不再污染 lastGoodBase / 切网立即重探 / 请求失败换地址重试
 - 完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 - 下载：[Releases](../../releases)

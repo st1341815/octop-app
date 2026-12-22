@@ -3,6 +3,9 @@ package com.octop.mobile.data
 import com.octop.mobile.core.NetMode
 import com.octop.mobile.core.Prefs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -31,7 +34,7 @@ class ApiException(
  * Octop REST 客户端。
  * - 每个响应都检查 X-Octop-Access-Token（服务端滑窗续签），有就覆盖本地 token。
  * - 401 → 清 token，上层跳回登录页。
- * - 内外网地址解析：LAN / WAN 直取，AUTO 先探 health 再选，结果缓存 60 秒。
+ * - 内外网地址解析：LAN / WAN 直取，AUTO 并行探活再选；成功结果缓存 60 秒，全不通的兜底值只缓存 5 秒。
  */
 class Api(val prefs: Prefs) {
 
@@ -53,35 +56,56 @@ class Api(val prefs: Prefs) {
     @Volatile
     private var cachedAt = 0L
 
+    /** 缓存的是「探活成功」的地址（ttl 60s）还是「全不通」的兜底值（ttl 5s，不能当成功缓存）。 */
+    @Volatile
+    private var cachedAlive = false
+
     fun invalidateBase() {
         cachedBase = null
         cachedAt = 0L
+        cachedAlive = false
     }
 
     suspend fun baseUrl(force: Boolean = false): String {
         val c = cachedBase
-        if (!force && c != null && System.currentTimeMillis() - cachedAt < 60_000L) return c
-        val resolved = resolveBase()
+        if (!force && c != null) {
+            val ttl = if (cachedAlive) 60_000L else FAIL_CACHE_MS
+            if (System.currentTimeMillis() - cachedAt < ttl) return c
+        }
+        val (resolved, alive) = resolveBase()
         cachedBase = resolved
         cachedAt = System.currentTimeMillis()
-        prefs.lastGoodBase = resolved
+        cachedAlive = alive
+        // 只有探活成功才记「上次成功地址」——全不通时的内网兜底值绝不能写进来污染（否则一次瞬时
+        // 断网会把从外网重连变成先白探 5 秒内网）
+        if (alive) prefs.lastGoodBase = resolved
         return resolved
     }
 
-    private suspend fun resolveBase(): String = withContext(Dispatchers.IO) {
+    /**
+     * 解析当前该用的基础地址，返回 (地址, 是否探活成功)。
+     *
+     * AUTO：候选 = 上次成功地址 / 内网 / 外网（去重），**并行探活**——最多等一次 5 秒，
+     * 而不是串行三次（上次成功 + 内网重复，外网要等到第 3 轮，10~15 秒）。
+     * 按优先级（上次成功 → 内网 → 外网）取第一个活的候选。
+     * 全部不通时返回内网地址兜底 + alive=false（短缓存，不写 lastGoodBase）。
+     */
+    private suspend fun resolveBase(): Pair<String, Boolean> = withContext(Dispatchers.IO) {
         when (prefs.netMode) {
-            NetMode.LAN -> prefs.lanUrl
-            NetMode.WAN -> prefs.wanUrl.ifBlank { prefs.lanUrl }
+            NetMode.LAN -> prefs.lanUrl.ifBlank { Prefs.DEFAULT_LAN_URL } to true
+            NetMode.WAN -> prefs.wanUrl.ifBlank { prefs.lanUrl.ifBlank { Prefs.DEFAULT_LAN_URL } } to true
             NetMode.AUTO -> {
                 val lan = prefs.lanUrl.ifBlank { Prefs.DEFAULT_LAN_URL }
                 val wan = prefs.wanUrl
-                val last = prefs.lastGoodBase
-                when {
-                    last.isNotBlank() && probe(last) -> last
-                    probe(lan) -> lan
-                    wan.isNotBlank() && probe(wan) -> wan
-                    else -> lan
-                }
+                val candidates = listOf(prefs.lastGoodBase, lan, wan)
+                    .map { it.trim().trimEnd('/') }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                val alive = coroutineScope {
+                    candidates.map { c -> async { c to probe(c) } }.awaitAll()
+                }.toMap()
+                val picked = candidates.firstOrNull { alive[it] == true }
+                if (picked != null) picked to true else lan to false
             }
         }
     }
@@ -102,7 +126,30 @@ class Api(val prefs: Prefs) {
 
     // ---------- 底层请求 ----------
 
+    /**
+     * 发请求。网络层 IOException（含超时）时先 `invalidateBase()` 重新解析一次地址再重试一次——
+     * 刚从内网切到外网/地址缓存过期时，第一发常常打的是已失效的那个地址，重试就能落到活地址上，
+     * 不用把「连不上服务器」直接甩给用户。（最多 1 次重试，不会无限循环。）
+     */
     private suspend fun request(
+        method: String,
+        path: String,
+        body: JsonElement? = null,
+        auth: Boolean = true,
+    ): JsonElement {
+        var retried = false
+        while (true) {
+            try {
+                return requestOnce(method, path, body, auth)
+            } catch (e: java.io.IOException) {
+                if (retried) throw e
+                retried = true
+                invalidateBase()
+            }
+        }
+    }
+
+    private suspend fun requestOnce(
         method: String,
         path: String,
         body: JsonElement? = null,
@@ -309,6 +356,9 @@ class Api(val prefs: Prefs) {
     }
 
     companion object {
+        /** 探活全部失败时的兜底地址只短缓存 5 秒（成功地址缓存 60 秒）。 */
+        private const val FAIL_CACHE_MS = 5_000L
+
         const val TOKEN_HEADER = "X-Octop-Access-Token"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
         private val OCTET_STREAM = "application/octet-stream".toMediaType()
