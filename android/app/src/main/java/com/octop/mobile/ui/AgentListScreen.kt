@@ -199,6 +199,12 @@ private fun AgentCard(a: AgentSummary, onClick: () -> Unit) {
                     when (a.state) {
                         "running" -> append("运行中")
                         "stopped" -> append("已停止")
+                        "starting" -> append("启动中")
+                        "stopping" -> append("停止中")
+                        "failed" -> append("启动失败")
+                        "error" -> append("异常")
+                        "created" -> append("未启动")
+                        "unknown" -> {}
                         else -> if (a.state.isNotBlank()) append(a.state)
                     }
                     a.lastActive?.let { la ->

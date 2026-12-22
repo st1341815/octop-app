@@ -2,6 +2,18 @@
 
 > 开发口径记录（症状 / 根因 / 实测数据 / 踩坑），最新在顶部。
 
+### v1.1.6 — 专家列表过滤「已停用」的专家
+
+症状：手机上专家列表里出现一个已经关掉的专家（`state=stopped`，界面显示「已停止」），点进去也用不了。
+
+根因：`GET /api/agents?scope=mine` 会把**所有**专家都返回（含 `last_state=stopped` 的）；
+服务端启动时 `if row.last_state == "stopped": continue`，也就是停用的专家不会被拉起，发消息会直接得 `AGENT_NOT_RUNNING`；
+而手机端没有「启动专家」的入口 → 这一项在手机上是个死条目。
+
+改法：
+- `Api.agents()` 过滤 `state == "stopped"`（要重新启用请去网页端「专家」页启动）。
+- 顺手把剩下几种状态的文案本地化：`running 运行中 / starting 启动中 / stopping 停止中 / failed 启动失败 / error 异常 / created 未启动`，不再把英文原值直接显示给用户。
+
 ### v1.1.5 — 自动模式（AUTO）在外网连不上：解析逻辑修复
 
 症状：网络模式选「自动」时，人在外网访问不了（选「内网/外网」却能通）。根因全在 `Api.resolveBase()` 的 AUTO 分支：

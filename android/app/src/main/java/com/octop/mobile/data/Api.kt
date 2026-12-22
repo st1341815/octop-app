@@ -226,6 +226,9 @@ class Api(val prefs: Prefs) {
     suspend fun agents(): List<AgentSummary> {
         val arr = request("GET", "/api/agents?scope=mine") as? JsonArray ?: return emptyList()
         return arr.mapNotNull { el -> (el as? JsonObject)?.let { AgentSummary.fromJson(it) } }
+            // 停用的专家（服务端 `last_state=stopped`：启动时不会被拉起，发消息也会直接 AGENT_NOT_RUNNING）
+            // 在手机端没法启动它，列出来只会点进去报错 → 直接不显示。要重新启用请去网页端。
+            .filter { it.state != "stopped" }
     }
 
     suspend fun threads(agentId: String, limit: Int = 100): List<ThreadSummary> {
