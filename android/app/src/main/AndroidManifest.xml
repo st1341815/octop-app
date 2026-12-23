@@ -3,9 +3,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- 前台服务保活（dataSync） -->
+    <!-- 前台服务保活（specialUse：dataSync 在 Android 15+ 有 6h 时长上限，到点会让进程崩） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
@@ -32,6 +32,11 @@
         <service
             android:name=".svc.KeepAliveService"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <!-- specialUse 必须声明子类型说明，否则 API 34+ 启动会被拒 -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="keep long-lived chat WebSocket to the user's self-hosted Octop server" />
+        </service>
     </application>
 </manifest>

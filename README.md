@@ -1,6 +1,6 @@
 # Octop for Android
 
-![release](https://img.shields.io/badge/release-v1.1.6-blue)
+![release](https://img.shields.io/badge/release-v1.1.7-blue)
 ![platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3ddc84)
 ![lang](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff)
 
@@ -23,7 +23,7 @@
 - **模型切换**：顶栏下拉选模型（`GET /api/providers/resolved`），选中即生效（本轮 `user_turn` 带 `model` 覆盖）并写回线程（`PATCH .../threads/{id}` 粘性，换端也认）。
 - **附件**：图片 / 文件上传（≤ 20 MB）→ 作为 content block 随消息发送；图片气泡里显示缩略图（按最长边 512 下采样，内存缓存按字节封顶 8 MB）。
 - **断线补偿**：WS 断线指数退避重连；连上后按 `turn_active` + 一次 history 回拉补齐断线期间的消息。
-- **保活**：前台服务（`dataSync`）+ 通知渠道，切后台 / 锁屏不断流。
+- **保活**：前台服务（`specialUse`）+ 通知渠道，切后台 / 锁屏不断流（不用 `dataSync`：Android 15+ 有 6h/24h 上限，到点会崩）。
 - **崩溃留痕**：未捕获异常把堆栈写到 `filesDir/crashes/`，下次启动弹窗显示，一键复制。
 
 ## 截图
@@ -109,6 +109,6 @@ CHANGELOG.md                   # 每个版本的根因与实测记录
 
 ## 版本
 
-- 当前：**v1.1.6** — 专家列表过滤掉已停用（`state=stopped`）的专家；状态文案补全
+- 当前：**v1.1.7** — 修「前台服务超时未停止」闪退：保活服务改用 `specialUse` 类型（`dataSync` 在 Android 15+ 限时 6h）
 - 完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 - 下载：[Releases](../../releases)

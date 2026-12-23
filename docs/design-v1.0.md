@@ -17,7 +17,7 @@
 
 | 浏览器 / PWA 的病 | 客户端的解法 |
 |---|---|
-| 切后台 30 秒标签页被冻结，WebSocket 掉 | 前台服务（`dataSync` 类型）保活连接 + 常驻通知 |
+| 切后台 30 秒标签页被冻结，WebSocket 掉 | 前台服务（`specialUse` 类型；原 `dataSync` 在 Android 15+ 有 6h 上限）保活连接 + 常驻通知 |
 | 被杀后回来白屏、上下文丢失 | 本地缓存线程与草稿；重连后自动 `subscribe` + 补拉 `history` |
 | 没有重连策略（或退避很傻） | 自己写的连接状态机：心跳探测、指数退避、网络可用性回调立即重连 |
 | 键盘弹起遮输入框、输入法组合串输入乱跳 | Compose 原生输入 + `imePadding` 正确避让 |
@@ -55,7 +55,7 @@
 │               ChatSocket (OkHttp WebSocket + 重连状态机)    │
 │  存储层       EncryptedSharedPreferences(token)            │
 │               filesDir + JSON 缓存（线程快照/最近消息/草稿） │
-│  保活层       ForegroundService (dataSync) + 通知           │
+│  保活层       ForegroundService (specialUse) + 通知         │
 └────────────────────────┬─────────────────────────┘
                          │  HTTP + WebSocket（内网直连）
                          ▼
@@ -135,7 +135,7 @@
    - 拉 `history` 增量补齐漏掉的（offset 按已有条数）；
    - `execution` 接口确认在跑的话继续接收流式帧。
 5. **发送幂等**：本条消息先本地显示在聊天区（状态=发送中），收 `turn.started` 或 `user` 回显才算成功；断线时未确认的消息留在本地待重发（带 `client_pending_id` 便于去重）。
-6. **前台服务**：`ChatKeepAliveService`（`foregroundServiceType=dataSync`），常驻一条低打扰通知（「Octop · 连接中/已连接」）；同时给用户一段「国产 ROM 电池白名单」引导文案。
+6. **前台服务**：`KeepAliveService`（`foregroundServiceType=specialUse`，v1.1.7 起；`dataSync` 在 Android 15+ 限时 6h），常驻一条低打扰通知（「Octop · 连接中/已连接」）；同时给用户一段「国产 ROM 电池白名单」引导文案。
 7. **令牌**：EncryptedSharedPreferences 存 token；每个响应检查 `X-Octop-Access-Token` 覆盖；收到 401 → 清 token 回登录页（不清草稿和缓存消息）。
 8. **流式渲染节流**：token 帧入队，每 16ms 刷一次 StateFlow；列表只更新最后一条气泡。
 9. **明文网络**：`network_security_config.xml` 全局放开 cleartext（Android 的 domain-config 只认具体主机名、不认网段，用户自己填的地址没法预判）；外网建议走 HTTPS。

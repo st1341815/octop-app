@@ -2,6 +2,33 @@
 
 > 开发口径记录（症状 / 根因 / 实测数据 / 踩坑），最新在顶部。
 
+### v1.1.7 — 闪退：`ForegroundServiceDidNotStopInTimeException`（保活服务超时未停止）
+
+崩溃原文（v1.1.5 / Android 17 SDK 37）：
+```
+android.app.RemoteServiceException$ForegroundServiceDidNotStopInTimeException:
+  A foreground service of type dataSync did not stop within its timeout:
+  ComponentInfo{com.octop.mobile/com.octop.mobile.svc.KeepAliveService}
+```
+
+根因：保活服务用的是 `foregroundServiceType="dataSync"`。
+**Android 15（API 35）起 `dataSync` 前台服务有 6 小时 / 24h 的时长上限**；到点系统回调
+`Service.onTimeout(startId, fgsType)`，给几秒宽限后若服务还没 `stopSelf()`，
+系统就直接抛这个 `RemoteServiceException` 把进程干掉（用户看到的就是闪退）。
+旧代码没重写 `onTimeout`，也没在上限内停 → 后台挂久了必崩（「经常闪退」的一个隐藏来源）。
+
+改法：
+- 保活服务类型从 `dataSync` 换成 **`specialUse`**（长期保活自建服务的长连接，没有 6h 时长上限）：
+  - `AndroidManifest.xml`：`<service android:foregroundServiceType="specialUse">` + 子类型
+    `<property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="…"/>`；
+    权限 `FOREGROUND_SERVICE_DATA_SYNC` → `FOREGROUND_SERVICE_SPECIAL_USE`。
+  - `KeepAliveService.onStartCommand`：`ServiceCompat.startForeground(..., FOREGROUND_SERVICE_TYPE_SPECIAL_USE)`（API 34+）。
+- 同时重写 `onTimeout(startId, fgsType)`（API 35）和 `onTimeout(startId)`（API 34），
+  里面 `stopSelf()` 兜底：万一还有别的限时类型 / 厂商限制，也只是断连不崩进程。
+
+说明：`specialUse` 是给「无法归到其它类型但用户可见、有明确用途」的前台服务用的；侧载自用没问题，
+若将来上架应用商店需在控制台填写使用理由。
+
 ### v1.1.6 — 专家列表过滤「已停用」的专家
 
 症状：手机上专家列表里出现一个已经关掉的专家（`state=stopped`，界面显示「已停止」），点进去也用不了。

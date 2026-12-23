@@ -16,6 +16,12 @@ import com.octop.mobile.R
 /**
  * 前台服务：把进程优先级抬到前台，避免息屏/切后台时被系统杀掉 WebSocket。
  * 只做一件事——挂着这条通知让进程活着；连接本身在 ChatController/ChatSocket 里。
+ *
+ * 类型用 `specialUse`（长期保活一个自建服务的长连接），**不能用 `dataSync`**：
+ * Android 15（API 35）起 `dataSync` 前台服务有 6 小时/24h 的时长上限，到点系统回调
+ * `onTimeout(startId, fgsType)`，几秒内不 `stopSelf()` 就抛
+ * `RemoteServiceException$ForegroundServiceDidNotStopInTimeException` 把进程崩掉
+ * （v1.1.5 在 Android 17 上报的就是这个）。`specialUse` 没有这个时长上限。
  */
 class KeepAliveService : Service() {
 
@@ -33,10 +39,23 @@ class KeepAliveService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else 0
         ServiceCompat.startForeground(this, NOTIF_ID, n, type)
         return START_STICKY
+    }
+
+    /**
+     * Android 15+（API 35）：dataSync / mediaProcessing 等限时前台服务超时回调。
+     * 现在用 specialUse 不会走到这里，但兜一手：超时就老老实实停掉，绝不留给系统抛异常崩进程。
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        runCatching { stopSelf() }
+    }
+
+    /** Android 14（API 34）：shortService 超时回调（本应用没用到该类型，同样兜一手）。 */
+    override fun onTimeout(startId: Int) {
+        runCatching { stopSelf() }
     }
 
     override fun onDestroy() {
