@@ -6,6 +6,7 @@ import android.net.Uri
 import android.util.LruCache
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -142,6 +143,7 @@ fun ChatScreen(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -221,7 +223,7 @@ fun ChatScreen(
                                 Text(
                                     "…",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = Blueprint.colors.accentText,
                                 )
                             }
                         }
@@ -351,7 +353,7 @@ private fun CheckMark() {
         Icons.Default.Check,
         contentDescription = "已选",
         modifier = Modifier.size(18.dp),
-        tint = MaterialTheme.colorScheme.primary,
+        tint = Blueprint.colors.accentText,
     )
 }
 
@@ -416,7 +418,7 @@ private fun ImageThumb(
             bitmap = image,
             contentDescription = a.filename,
             modifier = modifier
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(0.dp))
                 .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
             contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
         )
@@ -450,7 +452,7 @@ private fun PendingAttachmentStrip(
     ) {
         attachments.forEach { a ->
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(0.dp),
                 tonalElevation = 2.dp,
             ) {
                 Row(
@@ -518,7 +520,7 @@ private fun MessageAttachment(
         )
     } else {
         Surface(
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(0.dp),
             color = MaterialTheme.colorScheme.secondaryContainer,
         ) {
             Text(
@@ -566,8 +568,9 @@ private fun MessageItem(
                 m.attachments.forEach { a -> MessageAttachment(agentId, a) { onImageClick(a) } }
                 if (m.text.isNotBlank() || m.pending) {
                     Surface(
-                        color = MaterialTheme.colorScheme.primary,
-                        shape = RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp),
+                        color = Blueprint.colors.bubbleBg,
+                        shape = RoundedCornerShape(0.dp),
+                        border = BorderStroke(1.dp, Blueprint.colors.bubbleLine),
                     ) {
                         Row(
                             Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -575,14 +578,14 @@ private fun MessageItem(
                         ) {
                             Text(
                                 m.text,
-                                color = MaterialTheme.colorScheme.onPrimary,
+                                color = Blueprint.colors.bubbleText,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             if (m.pending) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     "发送中",
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = Blueprint.colors.bubbleText,
                                     style = MaterialTheme.typography.labelSmall,
                                 )
                             }
@@ -594,7 +597,7 @@ private fun MessageItem(
 
         "error" -> Surface(
             color = MaterialTheme.colorScheme.errorContainer,
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(0.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
@@ -662,7 +665,7 @@ private fun MessageItem(
                     MarkdownText(body)
                 }
             } else if (m.streaming) {
-                Text("▍", color = MaterialTheme.colorScheme.primary)
+                Text("▍", color = Blueprint.colors.accentText)
             }
             }
         }
@@ -681,7 +684,7 @@ private fun ChatInputBar(
     onSend: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    Surface(tonalElevation = 3.dp) {
+    Surface(color = Blueprint.colors.panel, tonalElevation = 0.dp) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.Bottom,
@@ -701,7 +704,7 @@ private fun ChatInputBar(
                     Text(if (conn == ConnState.CONNECTED) "发消息…" else "连接中…")
                 },
                 maxLines = 6,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(0.dp),
             )
             Spacer(Modifier.width(6.dp))
             if (turnActive) {
@@ -725,8 +728,10 @@ private fun connLabel(c: ConnState): String = when (c) {
     ConnState.FAILED -> "连接失败"
 }
 
+@Composable
 private fun connColor(c: ConnState): Color = when (c) {
-    ConnState.CONNECTED -> Color(0xFF16A34A)
-    ConnState.FAILED -> Color(0xFFDC2626)
-    else -> Color(0xFF9CA3AF)
+    ConnState.CONNECTED -> Blueprint.colors.ok
+    ConnState.RECONNECTING -> Blueprint.colors.warn
+    ConnState.FAILED -> Blueprint.colors.err
+    else -> Blueprint.colors.text3
 }

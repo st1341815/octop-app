@@ -1,6 +1,8 @@
 package com.octop.mobile.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import android.net.Uri
@@ -35,7 +37,13 @@ fun AppNav() {
 
     CrashReportGate()
 
-    NavHost(navController = nav, startDestination = start) {
+    // 网格底纹画在 NavHost 自己身上（在内容之下）；各屏 Scaffold 用透明底把网格露出来。
+    val bp = Blueprint.colors
+    NavHost(
+        navController = nav,
+        startDestination = start,
+        modifier = Modifier.fillMaxSize().background(bp.background).blueprintGrid(bp),
+    ) {
         composable("login") {
             LoginScreen(
                 onLoggedIn = {

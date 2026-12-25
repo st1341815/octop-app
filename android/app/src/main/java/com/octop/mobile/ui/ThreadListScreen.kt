@@ -42,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,6 +90,7 @@ fun ThreadListScreen(
     LaunchedEffect(Unit) { load() }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -174,13 +176,13 @@ fun ThreadListScreen(
                                             Text(
                                                 "生成中…",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
+                                                color = Blueprint.colors.accentText,
                                             )
                                         }
                                     }
                                 }
                                 if (t.unread > 0) {
-                                    Badge { Text(t.unread.toString()) }
+                                    Badge(containerColor = Blueprint.colors.accent, contentColor = Blueprint.colors.accentInk) { Text(t.unread.toString()) }
                                 }
                                 Box {
                                     IconButton(onClick = { menuFor = t.id }) {

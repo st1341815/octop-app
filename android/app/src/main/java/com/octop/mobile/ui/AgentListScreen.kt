@@ -136,6 +136,7 @@ fun AgentListScreen(
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
                 title = { Text("专家") },
@@ -151,7 +152,7 @@ fun AgentListScreen(
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            TabRow(selectedTabIndex = tab) {
+            TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
                 AGENT_TABS.forEachIndexed { i, label ->
                     Tab(
                         selected = tab == i,
@@ -267,7 +268,7 @@ private fun CloudPane(
                             Text(
                                 sec.connectionName,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = Blueprint.colors.accentText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -275,7 +276,7 @@ private fun CloudPane(
                             Text(
                                 if (sec.connected) "已连接" else "未连接",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (sec.connected) MaterialTheme.colorScheme.primary
+                                color = if (sec.connected) Blueprint.colors.ok
                                 else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -371,7 +372,7 @@ private fun AgentCard(a: AgentSummary, onClick: () -> Unit) {
                     )
                     if (a.unread > 0) {
                         Spacer(Modifier.width(6.dp))
-                        Badge { Text(a.unread.toString()) }
+                        Badge(containerColor = Blueprint.colors.accent, contentColor = Blueprint.colors.accentInk) { Text(a.unread.toString()) }
                     }
                 }
                 if (a.description.isNotBlank()) {

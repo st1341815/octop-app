@@ -1,6 +1,6 @@
 # Octop for Android
 
-![release](https://img.shields.io/badge/release-v1.1.10-blue)
+![release](https://img.shields.io/badge/release-v1.1.11-blue)
 ![platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3ddc84)
 ![lang](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff)
 
@@ -113,6 +113,6 @@ CHANGELOG.md                   # 每个版本的根因与实测记录
 
 ## 版本
 
-- 当前：**v1.1.10** — 图片可点开看大图（缩放/拖动）+ 保存到相册
+- 当前：**v1.1.11** — 换上 Blueprint 配色（深蓝图纸 / 图纸白，两套主题 + 26px 网格底纹）
 - 完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 - 下载：[Releases](../../releases)

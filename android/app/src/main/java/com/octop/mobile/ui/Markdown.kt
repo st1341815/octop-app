@@ -117,7 +117,8 @@ fun MarkdownText(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun CodeBlock(lang: String, code: String) {
     val clip = LocalClipboardManager.current
-    Surface(color = Color(0xFF1E1E1E), shape = RoundedCornerShape(8.dp)) {
+    val bp = Blueprint.colors
+    Surface(color = bp.codeBg, shape = RoundedCornerShape(0.dp)) {
         Column(Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 10.dp),
@@ -126,21 +127,21 @@ fun CodeBlock(lang: String, code: String) {
                 Text(
                     lang.ifBlank { "code" },
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF9CA3AF),
+                    color = bp.text2,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
                     onClick = { clip.setText(AnnotatedString(code)) },
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Text("复制", style = MaterialTheme.typography.labelSmall, color = Color(0xFF9CA3AF))
+                    Text("复制", style = MaterialTheme.typography.labelSmall, color = bp.text2)
                 }
             }
             Text(
                 code,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
-                color = Color(0xFFE5E7EB),
+                color = bp.codeText,
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())

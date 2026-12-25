@@ -2,6 +2,34 @@
 
 > 开发口径记录（症状 / 根因 / 实测数据 / 踩坑），最新在顶部。
 
+### v1.1.11 — 换上 Blueprint 配色（方案 E：深蓝图纸 / 图纸白）
+
+背景：UI 重设计的 5 个方案里选了 E（Blueprint，渲染图在 `generated/octop-android-redesign/`）。
+这一版只落**配色 + 形状 + 网格底纹**，页面结构和交互不动。
+
+- `ui/Theme.kt` 重写：
+  - 新增 `BlueprintColors`（23 个语义 token）+ `BlueprintDark` / `BlueprintLight` 两套取值，
+    经 `LocalBlueprintColors` 暴露成 `Blueprint.colors`；对照表在
+    `generated/octop-android-redesign/README.md`。
+  - M3 `colorScheme` 由 Blueprint 色板映射：`primary` = 标注黄（#FFC857 / #F2B33D）、
+    `onPrimary` = #12233A、`surface` = 顶栏/输入栏色。**`outline` 故意给 text3** ——
+    项目里把 `outline` 当三级文字用（「草稿 · 仅供参考」），给 `line` 会看不清。
+  - `Shapes` 全套归零（0 圆角，直角硬边）。
+  - 新增 `Modifier.blueprintGrid(colors)`：26px 网格底纹，画在容器自己的绘制层。
+- `AppNav`：`NavHost` 自带 background + 网格；三屏 `Scaffold` 改 `containerColor = Color.Transparent`、
+  `TabRow` 透明，让网格透出来。
+- 用户气泡改成方案 E 的「黄底块」：`bubbleBg / bubbleLine / bubbleText`（直角 + 1px 黄边），
+  不再用 `primary` 大面积填充（黄色只做标注）。
+- 前景型强调统一走 `accentText`（浅色下是压深的赭黄 #8A5200，否则浅底黄字 1.9:1 看不清）：
+  流式光标、未读角标、云端连接名、附件 tint、打字指示。
+- 代码块 / 状态色接入 Blueprint：`CodeBlock` 用 `codeBg/codeText`（不再写死 #1E1E1E），
+  `connColor` 改四态（ok / warn / err / text3），未读 `Badge` 黄底深字。
+- 其余显式圆角（16/12/10/20/8dp）统一归零。
+
+对比度（WCAG AA ≥ 4.5:1）：Dark text 13.9 / text2 8.3 / text3 5.0；Light text 13.1 / text2 5.3 / text3 4.7。
+
+已知未做：顶栏和列表仍是 M3 结构（不是方案 E 里的线框卡片 + mono 标注），留到下一版。
+
 ### v1.1.10 — 图片可以点开看大图 + 保存到相册
 
 症状：v1.1.9 把会话里的图片显示出来了，但**点不动**——不能放大、不能下载。
