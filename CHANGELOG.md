@@ -2,6 +2,29 @@
 
 > 开发口径记录（症状 / 根因 / 实测数据 / 踩坑），最新在顶部。
 
+### v1.1.10 — 图片可以点开看大图 + 保存到相册
+
+症状：v1.1.9 把会话里的图片显示出来了，但**点不动**——不能放大、不能下载。
+
+根因：**不是 bug，是没做**。`ImageThumb` 就是个静态 `Image`，`MessageAttachment` / `MessageItem` 也没有任何
+点击回调，全屏查看器和「保存」这两个能力从来没写过。网页端能点开是因为它有 lightbox + 下载链接。
+
+改法（新增 `ui/ImageViewer.kt`）：
+- **点击放大**：`ImageThumb` 加 `onClick`，`MessageAttachment` / `MessageItem` 一路上抛到 `ChatScreen`
+  的 `viewer: Attachment?` 状态 → 弹 `Dialog(usePlatformDefaultWidth = false)` 全屏黑底看图。
+  手势：双指缩放（1x~6x）+ 拖动 + 双击 1x/2.5x 切换；顶栏是 关闭 / 文件名 / 保存。
+  用户自己发的图、assistant 内联图、工具产出的图（v1.1.9 那条链路）现在都点得开。
+- **保存**：字节还是走带 token 的 `api.fetchBytes(a.bytesPath(agentId))`（`/media/preview`），
+  不能交给系统图片库直接下。
+  - Android 10+：`MediaStore.Images` + `RELATIVE_PATH = Pictures/Octop` + `IS_PENDING` 两段式写入，
+    **不需要任何存储权限**；写失败会把占位行删掉。
+  - Android 8/9（minSdk 26）：落到应用自己的外部目录 `getExternalFilesDir(Pictures)/Octop`（也不用权限），
+    Toast 里给出完整路径。
+- 全屏解码用 2048 下采样（列表缩略图是 512 / 产出图 720），放大后不糊。
+
+注意：图片字节必须带 `Authorization` 头，所以「分享」只能走应用内（要做的话是保存后再用 FileProvider 发 intent），
+这一版只做保存 + Toast。
+
 ### v1.1.9 — 会话里「产出的图片」不显示
 
 症状：专家在会话里发的图（截图 / 生成图 / `send_file_to_user` 交付的文件），网页端能看到，手机端一条都不显示。

@@ -7,6 +7,7 @@ import android.util.LruCache
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,6 +97,8 @@ fun ChatScreen(
     val state by chat.state.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
     var draft by remember { mutableStateOf("") }
+    // 全屏看图：点任意图片气泡打开（ImageThumb → MessageAttachment → MessageItem 一路上抛）
+    var viewer by remember { mutableStateOf<Attachment?>(null) }
     // 设置页改过就跟着变：每次重组读一次 prefs（SharedPreferences 内存缓存，不碰磁盘）
     val thinkMode = app.prefs.thinkMode
 
@@ -211,7 +214,7 @@ fun ChatScreen(
                             }
                         }
                         itemsIndexed(state.messages, key = { _, m -> m.id }) { _, m ->
-                            MessageItem(m, thinkMode, state.agentId)
+                            MessageItem(m, thinkMode, state.agentId) { viewer = it }
                         }
                         if (state.turnActive) {
                             item(key = "__typing__") {
@@ -261,6 +264,9 @@ fun ChatScreen(
             )
         }
     }
+
+    // 全屏看图（点图片气泡打开；Dialog 自己处理返回键）
+    viewer?.let { a -> ImageViewer(agentId = agentId, a = a, onClose = { viewer = null }) }
 }
 
 // ---------- 模型切换 ----------
@@ -363,7 +369,7 @@ private object ThumbCache {
 }
 
 /** 按最长边 512 下采样解码：相机原图整张解出来几十 MB，几张就 OOM 闪退。 */
-private fun decodeThumb(bytes: ByteArray, maxDim: Int = 512): Bitmap? = runCatching {
+internal fun decodeThumb(bytes: ByteArray, maxDim: Int = 512): Bitmap? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     val w = bounds.outWidth
@@ -380,7 +386,13 @@ private fun decodeThumb(bytes: ByteArray, maxDim: Int = 512): Bitmap? = runCatch
  * 没解码出来就退化成文件名文本，不阻塞消息渲染。
  */
 @Composable
-private fun ImageThumb(agentId: String, a: Attachment, modifier: Modifier, fit: Boolean = false) {
+private fun ImageThumb(
+    agentId: String,
+    a: Attachment,
+    modifier: Modifier,
+    fit: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     val ctx = LocalContext.current
     val api = ctx.octopApp.api
     // 产出的图（截图 / 生成图）整块铺开显示，512 太糊 → 单独用 720 解码，缓存键带上尺寸
@@ -403,7 +415,9 @@ private fun ImageThumb(agentId: String, a: Attachment, modifier: Modifier, fit: 
         Image(
             bitmap = image,
             contentDescription = a.filename,
-            modifier = modifier.clip(RoundedCornerShape(10.dp)),
+            modifier = modifier
+                .clip(RoundedCornerShape(10.dp))
+                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
             contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
         )
     } else {
@@ -483,11 +497,17 @@ private fun PendingAttachmentStrip(
 
 /** 消息气泡里的附件：图片直接显示缩略图，其它显示「📎 文件名」胶囊。 */
 @Composable
-private fun MessageAttachment(agentId: String, a: Attachment, wide: Boolean = false) {
+private fun MessageAttachment(
+    agentId: String,
+    a: Attachment,
+    wide: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     if (a.isImage) {
         ImageThumb(
             agentId = agentId,
             a = a,
+            onClick = onClick,
             // wide：会话里产出的图（截图 / 生成图）整块铺开，用 Fit 不裁边
             modifier = if (wide) {
                 Modifier.fillMaxWidth().height(220.dp)
@@ -530,7 +550,12 @@ private fun WelcomeHint(welcome: String, agentName: String, modifier: Modifier =
 }
 
 @Composable
-private fun MessageItem(m: ChatMessage, thinkMode: ThinkMode, agentId: String) {
+private fun MessageItem(
+    m: ChatMessage,
+    thinkMode: ThinkMode,
+    agentId: String,
+    onImageClick: (Attachment) -> Unit = {},
+) {
     when (m.role) {
         "user" -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Column(
@@ -538,7 +563,7 @@ private fun MessageItem(m: ChatMessage, thinkMode: ThinkMode, agentId: String) {
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.widthIn(max = 260.dp),
             ) {
-                m.attachments.forEach { a -> MessageAttachment(agentId, a) }
+                m.attachments.forEach { a -> MessageAttachment(agentId, a) { onImageClick(a) } }
                 if (m.text.isNotBlank() || m.pending) {
                     Surface(
                         color = MaterialTheme.colorScheme.primary,
@@ -585,7 +610,7 @@ private fun MessageItem(m: ChatMessage, thinkMode: ThinkMode, agentId: String) {
             Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            m.attachments.forEach { a -> MessageAttachment(agentId, a, wide = true) }
+            m.attachments.forEach { a -> MessageAttachment(agentId, a, wide = true) { onImageClick(a) } }
         }
 
         else -> {
@@ -593,7 +618,7 @@ private fun MessageItem(m: ChatMessage, thinkMode: ThinkMode, agentId: String) {
             if (thinkMode == ThinkMode.HIDDEN && m.text.isBlank() && !m.streaming && m.attachments.isEmpty()) return
             Column(Modifier.fillMaxWidth()) {
             // 历史里内联在 assistant 消息上的图片（老数据 / 模型直接吐图）
-            m.attachments.forEach { a -> MessageAttachment(agentId, a, wide = true) }
+            m.attachments.forEach { a -> MessageAttachment(agentId, a, wide = true) { onImageClick(a) } }
             if (thinkMode != ThinkMode.HIDDEN && m.thinking.isNotBlank()) {
                 var expanded by remember(m.id, thinkMode) {
                     mutableStateOf(thinkMode == ThinkMode.EXPANDED)

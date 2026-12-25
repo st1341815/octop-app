@@ -1,6 +1,6 @@
 # Octop for Android
 
-![release](https://img.shields.io/badge/release-v1.1.9-blue)
+![release](https://img.shields.io/badge/release-v1.1.10-blue)
 ![platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3ddc84)
 ![lang](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff)
 
@@ -24,6 +24,7 @@
 - **思考过程**：折叠（默认）/ 默认展开 / 不显示 三档；展开限高可滚动，标注「草稿 · 仅供参考」。
 - **模型切换**：顶栏下拉选模型（`GET /api/providers/resolved`），选中即生效（本轮 `user_turn` 带 `model` 覆盖）并写回线程（`PATCH .../threads/{id}` 粘性，换端也认）。
 - **附件**：图片 / 文件上传（≤ 20 MB）→ 作为 content block 随消息发送；图片气泡里显示缩略图（按最长边 512 下采样，内存缓存按字节封顶 8 MB）。
+- **点开看大图 / 保存**：会话里任意图片（自己发的、专家产出的）点一下 → 全屏查看（双指缩放 1x~6x、拖动、双击放大），顶栏「保存」写进相册 `Pictures/Octop`（Android 10+ 走 MediaStore，不要权限；8/9 落应用外部目录）。
 - **会话里产出的图片/文件**：专家用 `send_file_to_user` / 截图 / 生成图交付的东西，历史里在 tool 行的 `tool_result`（带 `preview_url`），流式时是 WS 的 `attachment` 帧 —— 两条都接上了，整块铺开显示（720 下采样）；其它工具输出里的媒体块不显示（噪音）。
 - **断线补偿**：WS 断线指数退避重连；连上后按 `turn_active` + 一次 history 回拉补齐断线期间的消息。
 - **保活**：前台服务（`specialUse`）+ 通知渠道，切后台 / 锁屏不断流（不用 `dataSync`：Android 15+ 有 6h/24h 上限，到点会崩）。
@@ -112,6 +113,6 @@ CHANGELOG.md                   # 每个版本的根因与实测记录
 
 ## 版本
 
-- 当前：**v1.1.9** — 修「会话里产出的图片不显示」：history 的 tool 行（`send_file_to_user`/截图/生成图）与 WS `attachment` 帧两条都接上
+- 当前：**v1.1.10** — 图片可点开看大图（缩放/拖动）+ 保存到相册
 - 完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 - 下载：[Releases](../../releases)
