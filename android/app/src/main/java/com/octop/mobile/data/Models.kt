@@ -179,8 +179,25 @@ data class Attachment(
     val path: String,
     val filename: String,
     val mediaType: String,
+    /**
+     * 服务端已经算好的相对预览/下载路径（`/api/agents/…/media/preview?source=…`）。
+     * 会话里「产出的图片」（工具 `send_file_to_user` / 截图 / 生成图）带的是绝对路径或 file:// URL，
+     * 客户端拼不出来，只能用服务端给的这条；null 就还按 [path]（工作区相对路径）现拼。
+     */
+    val urlPath: String? = null,
 ) {
     val isImage: Boolean get() = mediaType.startsWith("image/")
+
+    /** 取字节用的路径：服务端给了 urlPath 就直接用，否则按工作区路径拼 preview/download。 */
+    fun bytesPath(agentId: String): String {
+        urlPath?.takeIf { it.isNotBlank() }?.let { return it }
+        // 绝对路径 / file:// URL（工具产出的图）：只能走 media/preview 的 source 参数
+        if (path.startsWith("file://") || path.startsWith("/")) {
+            return "/api/agents/$agentId/media/preview?source=${URLEncoder.encode(path, "UTF-8")}" +
+                "&mime_type=${URLEncoder.encode(mediaType, "UTF-8")}"
+        }
+        return attachmentPreviewPath(agentId, this)
+    }
 
     companion object {
         /** 上传接口的响应（/api/agents/{id}/upload） */
@@ -243,32 +260,121 @@ data class HistoryPage(
     val rawCount: Int = 0,
 )
 
-/** 把 history 接口的一条 message 转成 UI 用模型；system/tool 第一版不渲染。 */
+/** 会话里「会产出图片/文件给用户」的工具（对齐网页端 MEDIA_PUSH_TOOL_BASES）。 */
+private val MEDIA_PUSH_TOOLS = setOf(
+    "send_file",
+    "send_file_to_user",
+    "desktop_screenshot",
+    "mobile_screenshot",
+    "generate_image",
+    "generate_video",
+)
+
+private fun toolNameBase(name: String): String = name.trim().substringAfterLast('/')
+
+private fun defaultMimeFor(type: String): String = when (type) {
+    "image" -> "image/png"
+    "video" -> "video/mp4"
+    "audio" -> "audio/mpeg"
+    else -> "application/octet-stream"
+}
+
+/**
+ * 把工具输出（JSON 字符串）里的 image / file / video / audio 块转成附件。
+ *
+ * 服务端在 history 里已经把这些块补上了 `preview_url`（`/api/agents/{id}/media/preview?source=…`）——
+ * 工具产出的是**绝对路径 / file:// URL**，客户端自己拼不出来，必须吃这条 URL。
+ */
+private fun mediaBlocksFromToolOutput(raw: String): List<Attachment> {
+    val text = raw.trim()
+    if (text.isEmpty() || (text[0] != '{' && text[0] != '[')) return emptyList()
+    val parsed = runCatching { JSON.parseToJsonElement(text) }.getOrNull() ?: return emptyList()
+    val objs = when (parsed) {
+        is JsonArray -> parsed.mapNotNull { it as? JsonObject }
+        is JsonObject -> listOf(parsed)
+        else -> emptyList()
+    }
+    return objs.mapNotNull { o ->
+        val type = (o.str("type") ?: "").lowercase()
+        if (type != "image" && type != "file" && type != "video" && type != "audio") return@mapNotNull null
+        val source = o["source"] as? JsonObject
+        val preview = o.str("preview_url")?.trim()?.takeIf { it.startsWith("/api/") }
+        val ws = o.str("workspace_path")?.trim()?.takeIf { it.isNotBlank() }
+        val urlPath = preview ?: ws?.takeIf { it.startsWith("/api/") }
+        // 缓存键 / 兜底路径：服务端 URL → 工作区相对路径 → file:// URL
+        val key = urlPath
+            ?: ws?.takeIf { !it.startsWith("/api/") }
+            ?: source?.str("url")?.trim()?.takeIf { it.isNotBlank() }
+            ?: return@mapNotNull null
+        val filename = (o.str("filename") ?: key.substringAfterLast('/').substringBefore('?'))
+            .trim()
+            .ifBlank { "文件" }
+        val mime = (o.str("media_type") ?: source?.str("media_type") ?: defaultMimeFor(type)).trim()
+        Attachment(path = key, filename = filename, mediaType = mime, urlPath = urlPath)
+    }
+}
+
+/**
+ * 一条 `role=tool` 的历史行里，属于「交付给用户」的图片/文件（`send_file_to_user` 等）。
+ * 服务端在 history 里已经给这些工具结果补好了 preview URL，网页端就是靠它渲染文件卡片。
+ */
+private fun toolEntryAttachments(o: JsonObject): List<Attachment> {
+    val blocks = o["content"] as? JsonArray ?: return emptyList()
+    val out = ArrayList<Attachment>()
+    for (b in blocks) {
+        val bo = b as? JsonObject ?: continue
+        if (bo.str("type") != "tool_result") continue
+        val raw = bo.str("output") ?: continue
+        val name = toolNameBase(bo.str("name") ?: "")
+        // 只认交付型工具（截图 / 生成图 / send_file_to_user）；其它工具输出里的媒体块是给模型看的，
+        // 搬上界面只会变成噪音
+        if (name !in MEDIA_PUSH_TOOLS && !raw.contains("\"octop_delivery\"")) continue
+        out += mediaBlocksFromToolOutput(raw)
+    }
+    return out
+}
+
+/**
+ * 把 history 接口的一条 message 转成 UI 用模型。
+ *
+ * 会话里「产出的图片」不是 assistant 正文的一部分：服务端把 `send_file_to_user` / 截图 / 生成图
+ * 放在 **tool 行**的 `tool_result.output`（JSON 字符串，带 `preview_url`）里，网页端渲染成文件卡片。
+ * 所以这里 tool 行不能一律丢掉——带交付媒体的转成 `role=attachment` 的图片气泡，其余照旧不渲染。
+ */
 fun historyEntryToMessage(o: JsonObject): ChatMessage? {
     val role = o.str("role") ?: return null
-    if (role == "system" || role == "tool") return null
+    if (role == "system") return null
+    val id = o.str("id") ?: ("h_" + UUID.randomUUID().toString().take(8))
+    if (role == "tool") {
+        val media = toolEntryAttachments(o)
+        if (media.isEmpty()) return null
+        return ChatMessage(id = id, role = "attachment", attachments = media)
+    }
     val blocks = o["content"] as? JsonArray ?: return null
     val text = StringBuilder()
     val think = StringBuilder()
     var hasToolUse = false
+    val inlineMedia = ArrayList<Attachment>()
     for (b in blocks) {
         val bo = b as? JsonObject ?: continue
         when (bo.str("type")) {
             "text" -> text.append(bo.str("text") ?: "")
             "thinking" -> think.append(bo.str("thinking") ?: "")
             "tool_use" -> hasToolUse = true
-            else -> {} // image_url 等忽略
+            // 内联图片块（模型直接吐图 / 老数据）：带 preview_url 或 file:// 的都能显示
+            "image" -> mediaBlocksFromToolOutput(bo.toString()).firstOrNull()?.let { inlineMedia += it }
+            else -> {}
         }
     }
-    // 中间工具轮：assistant 只调工具、没吐正文（thinking 是它调工具前的独白）。
-    // 这种一步一轮的「已思考 N 字」在手机端只是噪音，还会在没有正文时占出空行。
-    if (role == "assistant" && hasToolUse && text.isBlank()) return null
     // user 消息的附件：服务端把入库文件挂在 inbound_attachments 上（只给路径与元数据）
-    val atts = (o["inbound_attachments"] as? JsonArray)
+    val inbound = (o["inbound_attachments"] as? JsonArray)
         ?.mapNotNull { (it as? JsonObject)?.let(Attachment::fromHistoryJson) }
         ?: emptyList()
+    val atts = inbound + inlineMedia
+    // 中间工具轮：assistant 只调工具、没吐正文（thinking 是它调工具前的独白）。
+    // 这种一步一轮的「已思考 N 字」在手机端只是噪音，还会在没有正文时占出空行。
+    if (role == "assistant" && hasToolUse && text.isBlank() && atts.isEmpty()) return null
     if (text.isEmpty() && think.isEmpty() && atts.isEmpty()) return null
-    val id = o.str("id") ?: ("h_" + UUID.randomUUID().toString().take(8))
     val isError = o.str("status") == "error"
     return ChatMessage(
         id = id,

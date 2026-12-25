@@ -2,6 +2,46 @@
 
 > 开发口径记录（症状 / 根因 / 实测数据 / 踩坑），最新在顶部。
 
+### v1.1.9 — 会话里「产出的图片」不显示
+
+症状：专家在会话里发的图（截图 / 生成图 / `send_file_to_user` 交付的文件），网页端能看到，手机端一条都不显示。
+
+根因（两个独立的口子，都要堵）：
+1. **history 解析把 tool 行整行丢掉**。`send_file_to_user` / 截图 / 生成图 的产物不在 assistant 正文里，
+   而是单独一条 `role=tool` 行：`content: [{type:"tool_result", name:"send_file_to_user",
+   output:"<JSON 字符串，带 preview_url / workspace_path>"}]`。服务端在 history 里已经把这些
+   块补好了 `preview_url`（`/api/agents/{id}/media/preview?source=…`，`_enrich_history_tool_media`），
+   网页端就是靠它渲染文件卡片。而 App 的 `historyEntryToMessage()` 开头
+   `if (role == "system" || role == "tool") return null` —— 整行丢，图自然没了。
+   另外 `image_url` 之类的内联图片块也走 `else -> {} // image_url 等忽略`。
+2. **WS 的 `attachment` 帧没处理**。流式过程中，服务端对交付型工具会额外推
+   `{"type":"attachment","kind":"image","url":"/api/agents/…/media/preview?…","filename":"x.png"}`
+   （`iter_dashboard_attachment_frames`）。`ChatController.onFrame` 的 `when` 里没有这个分支 → 被丢弃，
+   所以连"这一轮刚生成的图"也要等重新进会话才可能看到（而历史那边又丢了）。
+
+改法：
+- `Models.kt`
+  - `Attachment` 加 `urlPath`（服务端算好的相对预览路径）+ `bytesPath(agentId)`：
+    有 `urlPath` 就用它；`file://` 或绝对路径走 `media/preview?source=…`；否则仍按工作区路径拼。
+    （工具产出的是绝对路径 / file:// URL，客户端拼不出工作区相对路径。）
+  - 新增 `mediaBlocksFromToolOutput()` / `toolEntryAttachments()`：解析 tool_result 的 JSON 输出，
+    取 image / file / video / audio 块 → 附件；**只认交付型工具**（`send_file`、`send_file_to_user`、
+    `desktop_screenshot`、`mobile_screenshot`、`generate_image`、`generate_video`，对齐网页端
+    `MEDIA_PUSH_TOOL_BASES`）或输出里带 `octop_delivery` 标记的——其它工具输出里的媒体块是给模型看的，
+    搬上界面只是噪音（`read_file` 的 `[image offloaded: …]` 文本因此仍不显示）。
+  - `historyEntryToMessage()`：tool 行不再一律丢，带交付媒体的转成 `role=attachment`（只有图片/文件块）；
+    assistant 的内联 `image` 块也收进 attachments。
+- `ChatController.kt`：`onFrame` 加 `"attachment"` 分支 → `onAttachmentFrame()`，
+  按 `url` 建附件气泡，同 url 去重（多帧 / 重连重放）。
+- `ChatScreen.kt`：`MessageItem` 加 `role=attachment` 分支（整块铺开、不套气泡）；
+  assistant 气泡也渲染 attachments；图片字节改走 `a.bytesPath(agentId)`；
+  产出的图单独用 720 下采样（512 铺满整宽太糊），缩略图缓存键带上尺寸。
+
+实测（`thr_01MAQC4BQAK7XTH37F55XE2HMC`，126 条历史）：
+- 解析出 10 张产出图（overview / A-terminal / … / tokens.png），全部带 `preview_url`；
+- `GET /api/agents/ZJRYZS/media/preview?source=file%3A%2F%2F%2F…tokens.png&mime_type=image%2Fpng`
+  带 token 返回 `200 image/png 249759 B`（与磁盘文件等大），客户端 `fetchBytes` 这条路通。
+
 ### v1.1.8 — 专家页新增「团队」「云端」两个页签
 
 需求：手机上只能看到专家列表，系统里的**团队**（多专家协作）和**云端**（对端 Octop 的专家/团队）看不到，也没有入口。

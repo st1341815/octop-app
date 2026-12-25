@@ -77,7 +77,6 @@ import com.octop.mobile.data.AgentSummary
 import com.octop.mobile.data.Attachment
 import com.octop.mobile.data.ChatMessage
 import com.octop.mobile.data.ModelOption
-import com.octop.mobile.data.attachmentPreviewPath
 import com.octop.mobile.net.ConnState
 import com.octop.mobile.octopApp
 import kotlinx.coroutines.Dispatchers
@@ -381,16 +380,19 @@ private fun decodeThumb(bytes: ByteArray, maxDim: Int = 512): Bitmap? = runCatch
  * 没解码出来就退化成文件名文本，不阻塞消息渲染。
  */
 @Composable
-private fun ImageThumb(agentId: String, a: Attachment, modifier: Modifier) {
+private fun ImageThumb(agentId: String, a: Attachment, modifier: Modifier, fit: Boolean = false) {
     val ctx = LocalContext.current
     val api = ctx.octopApp.api
-    var bmp by remember(a.path) { mutableStateOf(ThumbCache.get(a.path)) }
+    // 产出的图（截图 / 生成图）整块铺开显示，512 太糊 → 单独用 720 解码，缓存键带上尺寸
+    val maxDim = if (fit) 720 else 512
+    val cacheKey = a.path + "|" + maxDim
+    var bmp by remember(a.path) { mutableStateOf(ThumbCache.get(cacheKey)) }
     LaunchedEffect(a.path) {
         if (bmp == null) {
-            val bytes = api.fetchBytes(attachmentPreviewPath(agentId, a))
-            val decoded = bytes?.let { withContext(Dispatchers.IO) { decodeThumb(it) } }
+            val bytes = api.fetchBytes(a.bytesPath(agentId))
+            val decoded = bytes?.let { withContext(Dispatchers.IO) { decodeThumb(it, maxDim) } }
             if (decoded != null) {
-                ThumbCache.put(a.path, decoded)
+                ThumbCache.put(cacheKey, decoded)
                 bmp = decoded
             }
         }
@@ -402,7 +404,7 @@ private fun ImageThumb(agentId: String, a: Attachment, modifier: Modifier) {
             bitmap = image,
             contentDescription = a.filename,
             modifier = modifier.clip(RoundedCornerShape(10.dp)),
-            contentScale = ContentScale.Crop,
+            contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
         )
     } else {
         Text(
@@ -481,12 +483,18 @@ private fun PendingAttachmentStrip(
 
 /** 消息气泡里的附件：图片直接显示缩略图，其它显示「📎 文件名」胶囊。 */
 @Composable
-private fun MessageAttachment(agentId: String, a: Attachment) {
+private fun MessageAttachment(agentId: String, a: Attachment, wide: Boolean = false) {
     if (a.isImage) {
         ImageThumb(
             agentId = agentId,
             a = a,
-            modifier = Modifier.widthIn(max = 200.dp).heightIn(max = 150.dp).height(150.dp),
+            // wide：会话里产出的图（截图 / 生成图）整块铺开，用 Fit 不裁边
+            modifier = if (wide) {
+                Modifier.fillMaxWidth().height(220.dp)
+            } else {
+                Modifier.widthIn(max = 200.dp).heightIn(max = 150.dp).height(150.dp)
+            },
+            fit = wide,
         )
     } else {
         Surface(
@@ -572,10 +580,20 @@ private fun MessageItem(m: ChatMessage, thinkMode: ThinkMode, agentId: String) {
             )
         }
 
+        // 会话里产出的图片/文件（send_file_to_user / 截图 / 生成图）：独立成一块，不套气泡
+        "attachment" -> Column(
+            Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            m.attachments.forEach { a -> MessageAttachment(agentId, a, wide = true) }
+        }
+
         else -> {
             // 没东西可显示（思考过程设为「不显示」且这条只有思考）→ 别占出一行空白
-            if (thinkMode == ThinkMode.HIDDEN && m.text.isBlank() && !m.streaming) return
+            if (thinkMode == ThinkMode.HIDDEN && m.text.isBlank() && !m.streaming && m.attachments.isEmpty()) return
             Column(Modifier.fillMaxWidth()) {
+            // 历史里内联在 assistant 消息上的图片（老数据 / 模型直接吐图）
+            m.attachments.forEach { a -> MessageAttachment(agentId, a, wide = true) }
             if (thinkMode != ThinkMode.HIDDEN && m.thinking.isNotBlank()) {
                 var expanded by remember(m.id, thinkMode) {
                     mutableStateOf(thinkMode == ThinkMode.EXPANDED)

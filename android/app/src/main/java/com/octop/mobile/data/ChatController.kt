@@ -478,6 +478,8 @@ class ChatController(
                 }
             }
             "tool_result" -> _state.update { it.copy(error = null) }
+            // 会话里「产出的图片/文件」：服务端在工具交付时推 attachment 帧（url/preview_url + kind）
+            "attachment" -> onAttachmentFrame(frame)
             "user" -> onUserEcho(frame)
             "turn.started", "turn.resumed" -> {
                 flushNow()
@@ -520,6 +522,36 @@ class ChatController(
                 it.copy(fatal = true, error = frame.str("message") ?: "登录已失效")
             }
             else -> {}
+        }
+    }
+
+    /**
+     * 工具交付的图片/文件（WS `attachment` 帧，服务端只对 send_file_to_user / 截图 / 生成图这类
+     * 交付型工具推）。帧里带的是 `url`（预览地址，服务端算好的），直接当附件渲染。
+     * 同一个文件可能被推多帧 / 重连重放 → 按 url 去重；没有 url 的（base64 的渠道媒体）先忽略。
+     */
+    private fun onAttachmentFrame(frame: JsonObject) {
+        val url = (frame.str("url") ?: frame.str("preview_url"))
+            ?.trim()?.takeIf { it.isNotBlank() } ?: return
+        val kind = (frame.str("kind") ?: "image").trim().lowercase()
+        val mime = frame.str("mime_type")?.takeIf { it.isNotBlank() } ?: when (kind) {
+            "image" -> "image/png"
+            "video" -> "video/mp4"
+            "audio" -> "audio/mpeg"
+            else -> "application/octet-stream"
+        }
+        val filename = frame.str("filename")?.trim()?.takeIf { it.isNotBlank() }
+            ?: url.substringAfterLast('/').substringBefore('?')
+        val att = Attachment(path = url, filename = filename, mediaType = mime, urlPath = url)
+        _state.update { st ->
+            if (st.messages.any { m -> m.attachments.any { it.path == url } }) st
+            else st.copy(
+                messages = st.messages + ChatMessage(
+                    id = newId("att_"),
+                    role = "attachment",
+                    attachments = listOf(att),
+                ),
+            )
         }
     }
 
