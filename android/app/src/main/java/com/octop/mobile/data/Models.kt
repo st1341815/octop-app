@@ -32,7 +32,20 @@ data class AgentSummary(
     val lastActive: Long?,
     val welcome: String?,
     val model: String?,
+    /** `expert` | `team`（`GET /api/agents?scope=mine` 里团队也是 agent 行，靠 kind 区分） */
+    val kind: String = "expert",
+    /** 团队：成员名字（服务端只对 kind=team 下发 members） */
+    val members: List<String> = emptyList(),
+    /** 云端：所属「云端协同」连接的显示名（对端 agents 列表里带 bridge_connection_name） */
+    val cloudName: String? = null,
 ) {
+    val isTeam: Boolean get() = kind == "team"
+
+    /** `bridge:{connection_id}:{remote_agent_id}` —— 云端对端专家/团队，服务端透明代理 */
+    val isCloud: Boolean get() = id.startsWith(BRIDGE_PREFIX)
+
+    val bridgeConnectionId: String? get() = bridgeConnectionIdOf(id)
+
     companion object {
         fun fromJson(o: JsonObject): AgentSummary = AgentSummary(
             id = o.str("agent_id") ?: "",
@@ -44,9 +57,62 @@ data class AgentSummary(
             lastActive = o.long("last_active"),
             welcome = o.str("welcome_message"),
             model = o.str("default_model"),
+            kind = (o.str("kind") ?: "expert").ifBlank { "expert" },
+            members = (o["members"] as? JsonArray)?.mapNotNull { el ->
+                ((el as? JsonObject)?.str("name") ?: (el as? JsonPrimitive)?.contentOrNull)
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+            } ?: emptyList(),
+            cloudName = o.str("bridge_connection_name")?.trim()?.takeIf { it.isNotBlank() },
         )
     }
 }
+
+const val BRIDGE_PREFIX = "bridge:"
+
+/** 从 `bridge:{connection_id}:{remote_agent_id}` 里取 connection_id；不是云端 id 返回 null。 */
+fun bridgeConnectionIdOf(agentId: String): String? {
+    if (!agentId.startsWith(BRIDGE_PREFIX)) return null
+    val rest = agentId.removePrefix(BRIDGE_PREFIX)
+    val cid = rest.substringBefore(':', "")
+    return cid.trim().takeIf { it.isNotBlank() && rest.contains(':') }
+}
+
+/** 一条「云端协同」连接（`GET /api/bridge/connections`）。 */
+data class BridgeConnection(
+    val id: String,
+    val name: String,
+    val status: String,
+    val peerUsername: String,
+    val lastError: String?,
+) {
+    val connected: Boolean get() = status == "connected"
+
+    companion object {
+        fun fromJson(o: JsonObject): BridgeConnection? {
+            val id = o.str("connection_id")?.trim()?.takeIf { it.isNotBlank() } ?: return null
+            return BridgeConnection(
+                id = id,
+                name = (o.str("display_name") ?: "").trim().ifBlank { o.str("peer_username") ?: id },
+                status = (o.str("status") ?: "").trim(),
+                peerUsername = (o.str("peer_username") ?: "").trim(),
+                lastError = o.str("last_error")?.trim()?.takeIf { it.isNotBlank() },
+            )
+        }
+    }
+}
+
+/**
+ * 「云端」页的一段：一条云端协同连接 + 对端的专家/团队。
+ * 未连接、或拉取失败时 [agents] 为空，用 [hint] 说明原因。
+ */
+data class CloudSection(
+    val connectionId: String,
+    val connectionName: String,
+    val connected: Boolean,
+    val agents: List<AgentSummary>,
+    val hint: String? = null,
+)
 
 data class ThreadSummary(
     val id: String,

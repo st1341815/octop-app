@@ -3,6 +3,7 @@ package com.octop.mobile.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import android.net.Uri
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +48,9 @@ fun AppNav() {
         }
         composable("agents") {
             AgentListScreen(
-                onOpenAgent = { a -> nav.navigate("threads/${a.id}") },
+                // 云端专家的 id 是 `bridge:{cid}:{aid}`（带冒号），路由参数统一 encode/decode，
+                // 免得冒号被当成 scheme 分隔符吃掉
+                onOpenAgent = { a -> nav.navigate("threads/" + Uri.encode(a.id)) },
                 onAuthLost = {
                     KeepAliveService.stop(ctx)
                     nav.navigate("login") {
@@ -57,16 +60,18 @@ fun AppNav() {
             )
         }
         composable("threads/{agentId}") { entry ->
-            val aid = entry.arguments?.getString("agentId") ?: ""
+            val aid = Uri.decode(entry.arguments?.getString("agentId") ?: "")
             ThreadListScreen(
                 agentId = aid,
                 onBack = { nav.popBackStack() },
-                onOpenThread = { tid -> nav.navigate("chat/$aid/$tid") },
+                onOpenThread = { tid ->
+                    nav.navigate("chat/" + Uri.encode(aid) + "/" + Uri.encode(tid))
+                },
             )
         }
         composable("chat/{agentId}/{threadId}") { entry ->
-            val aid = entry.arguments?.getString("agentId") ?: ""
-            val raw = entry.arguments?.getString("threadId") ?: "new"
+            val aid = Uri.decode(entry.arguments?.getString("agentId") ?: "")
+            val raw = Uri.decode(entry.arguments?.getString("threadId") ?: "new")
             ChatScreen(
                 agentId = aid,
                 threadId = raw.takeIf { it != "new" },

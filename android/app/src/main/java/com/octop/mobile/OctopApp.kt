@@ -22,10 +22,14 @@ class OctopApp : Application() {
     /** 进程级协程作用域：WebSocket 重连、流式合并都挂在这上面，Activity 重建不影响 */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** 最近一次拉到的专家列表（列表页写入，其它页按 id 取名字/欢迎语） */
+    /** 最近一次拉到的专家列表（列表页写入，其它页按 id 取名字/欢迎语）。含团队（kind=team）。 */
     var agents: List<AgentSummary> = emptyList()
 
-    fun agentById(id: String): AgentSummary? = agents.firstOrNull { it.id == id }
+    /** 最近一次拉到的云端专家/团队（云端页写入，会话页按 id 取名字/欢迎语）。 */
+    var cloudAgents: List<AgentSummary> = emptyList()
+
+    fun agentById(id: String): AgentSummary? =
+        agents.firstOrNull { it.id == id } ?: cloudAgents.firstOrNull { it.id == id }
 
     override fun onCreate() {
         super.onCreate()

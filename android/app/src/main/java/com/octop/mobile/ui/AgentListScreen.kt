@@ -31,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -53,9 +55,13 @@ import com.octop.mobile.core.NetMode
 import com.octop.mobile.core.Prefs
 import com.octop.mobile.data.AgentSummary
 import com.octop.mobile.data.ApiException
+import com.octop.mobile.data.CloudSection
 import com.octop.mobile.octopApp
 import com.octop.mobile.svc.KeepAliveService
 import kotlinx.coroutines.launch
+
+/** 三个页签：专家 / 团队 / 云端（对齐网页端对话页的 scope 分组）。 */
+private val AGENT_TABS = listOf("专家", "团队", "云端")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,9 +72,14 @@ fun AgentListScreen(
     val ctx = LocalContext.current
     val app = ctx.octopApp
     val scope = rememberCoroutineScope()
-    var agents by remember { mutableStateOf(app.agents) }
-    var loading by remember { mutableStateOf(agents.isEmpty()) }
+    var tab by remember { mutableStateOf(0) }
+    // scope=mine 一个接口就把专家和团队都带回来了（团队也是 agent 行，kind=team），按 kind 分组即可
+    var all by remember { mutableStateOf(app.agents) }
+    var cloudSections by remember { mutableStateOf<List<CloudSection>>(emptyList()) }
+    var loading by remember { mutableStateOf(all.isEmpty()) }
+    var cloudLoading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var cloudError by remember { mutableStateOf<String?>(null) }
     var showSettings by remember { mutableStateOf(false) }
 
     fun load() {
@@ -78,7 +89,7 @@ fun AgentListScreen(
             try {
                 val list = app.api.agents()
                 app.agents = list
-                agents = list
+                all = list
                 loading = false
             } catch (e: ApiException) {
                 loading = false
@@ -90,14 +101,46 @@ fun AgentListScreen(
         }
     }
 
+    /** 云端页：先拉云端协同连接，再逐条拉对端的专家/团队（单条失败只影响该段）。 */
+    fun loadCloud() {
+        cloudLoading = true
+        cloudError = null
+        scope.launch {
+            try {
+                val sections = app.api.cloudSections()
+                cloudSections = sections
+                app.cloudAgents = sections.flatMap { it.agents }
+                cloudLoading = false
+            } catch (e: ApiException) {
+                cloudLoading = false
+                when (e.httpCode) {
+                    401 -> onAuthLost()
+                    403 -> cloudError = "当前账号没有「云端协同」权限，请到网页端为用户打开该权限"
+                    else -> cloudError = e.message
+                }
+            } catch (e: Exception) {
+                cloudLoading = false
+                cloudError = e.message ?: "加载失败"
+            }
+        }
+    }
+
+    fun refresh() {
+        if (tab == 2) loadCloud() else load()
+    }
+
     LaunchedEffect(Unit) { load() }
+    // 首次切到云端页时才去拉（没配云端协同的话不白跑一次请求）
+    LaunchedEffect(tab) {
+        if (tab == 2 && cloudSections.isEmpty() && !cloudLoading) loadCloud()
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("专家") },
                 actions = {
-                    IconButton(onClick = { load() }) {
+                    IconButton(onClick = { refresh() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "刷新")
                     }
                     IconButton(onClick = { showSettings = true }) {
@@ -108,35 +151,40 @@ fun AgentListScreen(
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            error?.let { msg ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        msg,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.weight(1f),
+            TabRow(selectedTabIndex = tab) {
+                AGENT_TABS.forEachIndexed { i, label ->
+                    Tab(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        text = { Text(label) },
                     )
-                    TextButton(onClick = { load() }) { Text("重试") }
                 }
             }
-            when {
-                loading && agents.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-                agents.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("还没有专家", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(agents, key = { it.id }) { a ->
-                        AgentCard(a) { onOpenAgent(a) }
-                    }
-                }
+            when (tab) {
+                0 -> AgentListPane(
+                    agents = all.filter { !it.isTeam },
+                    loading = loading,
+                    error = error,
+                    emptyText = "还没有专家",
+                    onRetry = { load() },
+                    onOpen = onOpenAgent,
+                )
+                1 -> AgentListPane(
+                    agents = all.filter { it.isTeam },
+                    loading = loading,
+                    error = error,
+                    emptyText = "还没有团队",
+                    emptyHint = "把几个专家组成团队，一起处理同一件事。",
+                    onRetry = { load() },
+                    onOpen = onOpenAgent,
+                )
+                else -> CloudPane(
+                    sections = cloudSections,
+                    loading = cloudLoading,
+                    error = cloudError,
+                    onRetry = { loadCloud() },
+                    onOpen = onOpenAgent,
+                )
             }
         }
     }
@@ -154,6 +202,146 @@ fun AgentListScreen(
             },
         )
     }
+}
+
+/** 专家 / 团队 共用的列表页：本地数据（`/api/agents?scope=mine`）。 */
+@Composable
+private fun AgentListPane(
+    agents: List<AgentSummary>,
+    loading: Boolean,
+    error: String?,
+    emptyText: String,
+    emptyHint: String? = null,
+    onRetry: () -> Unit,
+    onOpen: (AgentSummary) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        error?.let { msg ->
+            ErrorRow(msg, onRetry)
+        }
+        when {
+            loading && agents.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            agents.isEmpty() -> EmptyBox(emptyText, emptyHint)
+            else -> LazyColumn(
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(agents, key = { it.id }) { a ->
+                    AgentCard(a) { onOpen(a) }
+                }
+            }
+        }
+    }
+}
+
+/** 云端页：按「云端协同连接」分段，段下是对端的专家/团队。 */
+@Composable
+private fun CloudPane(
+    sections: List<CloudSection>,
+    loading: Boolean,
+    error: String?,
+    onRetry: () -> Unit,
+    onOpen: (AgentSummary) -> Unit,
+) {
+    Column(Modifier.fillMaxSize()) {
+        error?.let { msg ->
+            ErrorRow(msg, onRetry)
+        }
+        when {
+            loading && sections.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            sections.isEmpty() && error == null -> EmptyBox(
+                "还没有云端协同",
+                "连上一台云端 Octop，这里会列出那边的专家和团队。",
+            )
+            else -> LazyColumn(
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                sections.forEach { sec ->
+                    item(key = "hdr-" + sec.connectionId) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                sec.connectionName,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                if (sec.connected) "已连接" else "未连接",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (sec.connected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (sec.agents.isEmpty()) {
+                        item(key = "hint-" + sec.connectionId) {
+                            Text(
+                                sec.hint ?: "对端还没有可用的专家",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        items(sec.agents, key = { it.id }) { a ->
+                            AgentCard(a) { onOpen(a) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorRow(msg: String, onRetry: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            msg,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = onRetry) { Text("重试") }
+    }
+}
+
+@Composable
+private fun EmptyBox(text: String, hint: String? = null) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!hint.isNullOrBlank()) {
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+private fun stateLabel(state: String): String = when (state) {
+    "running" -> "运行中"
+    "stopped" -> "已停止"
+    "starting" -> "启动中"
+    "stopping" -> "停止中"
+    "failed" -> "启动失败"
+    "error" -> "异常"
+    "created" -> "未启动"
+    "unknown" -> ""
+    else -> state
 }
 
 @Composable
@@ -195,17 +383,24 @@ private fun AgentCard(a: AgentSummary, onClick: () -> Unit) {
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                if (a.isTeam && a.members.isNotEmpty()) {
+                    Text(
+                        "成员：" + a.members.joinToString("、"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 val sub = buildString {
-                    when (a.state) {
-                        "running" -> append("运行中")
-                        "stopped" -> append("已停止")
-                        "starting" -> append("启动中")
-                        "stopping" -> append("停止中")
-                        "failed" -> append("启动失败")
-                        "error" -> append("异常")
-                        "created" -> append("未启动")
-                        "unknown" -> {}
-                        else -> if (a.state.isNotBlank()) append(a.state)
+                    if (a.isCloud) {
+                        append("云端")
+                        a.cloudName?.let { append(" · ").append(it) }
+                    }
+                    val st = stateLabel(a.state)
+                    if (st.isNotBlank()) {
+                        if (isNotEmpty()) append(" · ")
+                        append(st)
                     }
                     a.lastActive?.let { la ->
                         if (isNotEmpty()) append(" · ")

@@ -1,6 +1,6 @@
 # Octop for Android
 
-![release](https://img.shields.io/badge/release-v1.1.7-blue)
+![release](https://img.shields.io/badge/release-v1.1.8-blue)
 ![platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3ddc84)
 ![lang](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff)
 
@@ -18,7 +18,9 @@
 
 - **登录**：用户名 + 密码 → `POST /api/auth/login`；token 存 `EncryptedSharedPreferences`（Keystore AES-256，异常自动降级，不让 App 起不来），响应头 `X-Octop-Access-Token` 走滑窗续签。
 - **网络模式**：`自动 / 内网 / 外网` 三选一。自动模式**并行**探 `GET /api/health`（上次成功地址 → 内网 → 外网，去重后一起探，最多等 5s）选活地址并记住（成功缓存 60s；全不通的兜底值只缓存 5s、不覆盖「上次成功地址」）；切网立即作废重探；请求遇到网络错误自动换地址重试一次。两个地址随时可改。
-- **专家列表 → 会话列表 → 会话页**：只列运行中的专家（`last_state=stopped` 的停用专家不显示，手机端也没法把它拉起来）；新建 / 删除会话；历史消息向上翻页（`GET .../history?limit&offset`），正文实时流式到达。
+- **专家列表（三页签：专家 / 团队 / 云端）→ 会话列表 → 会话页**：只列运行中的项（`last_state=stopped` 的停用专家不显示，手机端也没法把它拉起来）；新建 / 删除会话；历史消息向上翻页（`GET .../history?limit&offset`），正文实时流式到达。
+  - **专家 / 团队**：同一个 `GET /api/agents?scope=mine`，按 `kind` 分组；团队与专家共用会话链路，卡片多一行成员名单。
+  - **云端**：`GET /api/bridge/connections` → 逐条 `GET /api/bridge/connections/{id}/agents`，按云端协同连接分段列出对端的专家和团队（`agent_id` 形如 `bridge:{cid}:{aid}`，服务端透明代理到对端）；未连接的连接只显示「未连接」。
 - **思考过程**：折叠（默认）/ 默认展开 / 不显示 三档；展开限高可滚动，标注「草稿 · 仅供参考」。
 - **模型切换**：顶栏下拉选模型（`GET /api/providers/resolved`），选中即生效（本轮 `user_turn` 带 `model` 覆盖）并写回线程（`PATCH .../threads/{id}` 粘性，换端也认）。
 - **附件**：图片 / 文件上传（≤ 20 MB）→ 作为 content block 随消息发送；图片气泡里显示缩略图（按最长边 512 下采样，内存缓存按字节封顶 8 MB）。
@@ -109,6 +111,6 @@ CHANGELOG.md                   # 每个版本的根因与实测记录
 
 ## 版本
 
-- 当前：**v1.1.7** — 修「前台服务超时未停止」闪退：保活服务改用 `specialUse` 类型（`dataSync` 在 Android 15+ 限时 6h）
+- 当前：**v1.1.8** — 专家页新增「团队」「云端」两个页签（团队走同一套会话链路，云端按云端协同连接列对端专家/团队）
 - 完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 - 下载：[Releases](../../releases)

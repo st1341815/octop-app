@@ -239,8 +239,12 @@ class ChatController(
 
     private fun loadModels() {
         val seq = openSeq
+        // 云端专家（bridge:cid:aid）：模型列表得从对端取，本地 providers 跟对端不是同一套
+        val bridgeCid = bridgeConnectionIdOf(_state.value.agentId)
         scope.launch {
-            val list = runCatching { api.resolvedModels() }.getOrNull() ?: return@launch
+            val list = runCatching {
+                if (bridgeCid != null) api.remoteModels(bridgeCid) else api.resolvedModels()
+            }.getOrNull() ?: return@launch
             if (seq == openSeq) _state.update { it.copy(models = list) }
         }
     }

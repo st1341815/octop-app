@@ -1,5 +1,6 @@
 package com.octop.mobile.data
 
+import android.net.Uri
 import com.octop.mobile.core.NetMode
 import com.octop.mobile.core.Prefs
 import kotlinx.coroutines.Dispatchers
@@ -229,6 +230,80 @@ class Api(val prefs: Prefs) {
             // 停用的专家（服务端 `last_state=stopped`：启动时不会被拉起，发消息也会直接 AGENT_NOT_RUNNING）
             // 在手机端没法启动它，列出来只会点进去报错 → 直接不显示。要重新启用请去网页端。
             .filter { it.state != "stopped" }
+    }
+
+    /**
+     * 云端协同连接列表（`GET /api/bridge/connections`）。
+     * 账号没有「云端协同」权限时服务端返回 403（ApiException.httpCode == 403）。
+     */
+    suspend fun bridgeConnections(): List<BridgeConnection> {
+        val arr = request("GET", "/api/bridge/connections") as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el -> (el as? JsonObject)?.let(BridgeConnection::fromJson) }
+    }
+
+    /**
+     * 一条云端协同连接对端的专家与团队（`GET /api/bridge/connections/{id}/agents`）。
+     * 服务端已把对端 agent 改写成 `bridge:{connection_id}:{remote_agent_id}`；
+     * 之后会话 / 历史 / WS 都用这个 id，服务端中间件透明代理到对端。
+     */
+    suspend fun remoteAgents(connectionId: String): List<AgentSummary> {
+        val path = "/api/bridge/connections/${Uri.encode(connectionId)}/agents"
+        val arr = request("GET", path) as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el -> (el as? JsonObject)?.let { AgentSummary.fromJson(it) } }
+            // 对端停用的专家/团队同样没法从手机端拉起来 → 不显示
+            .filter { it.id.isNotBlank() && it.state != "stopped" }
+    }
+
+    /** 云端专家的可选模型：对端 `GET /api/providers/resolved`（经 bridge 隧道）。 */
+    suspend fun remoteModels(connectionId: String): List<ModelOption> {
+        val path = "/api/bridge/connections/${Uri.encode(connectionId)}/providers/resolved"
+        val arr = request("GET", path) as? JsonArray ?: return emptyList()
+        return arr.mapNotNull { el -> (el as? JsonObject)?.let(ModelOption::fromJson) }
+    }
+
+    /**
+     * 「云端」页数据：每条连接一段。未连接的不发请求（隧道必然失败），
+     * 单条连接拉取失败只影响这一段，不炸整页。
+     */
+    suspend fun cloudSections(): List<CloudSection> {
+        val conns = bridgeConnections()
+        return conns.map { c ->
+            if (!c.connected) {
+                CloudSection(
+                    connectionId = c.id,
+                    connectionName = c.name,
+                    connected = false,
+                    agents = emptyList(),
+                    hint = "云端协同未连接，请到网页端「云端协同」重新连接",
+                )
+            } else {
+                try {
+                    CloudSection(
+                        connectionId = c.id,
+                        connectionName = c.name,
+                        connected = true,
+                        agents = remoteAgents(c.id),
+                    )
+                } catch (e: ApiException) {
+                    if (e.httpCode == 401) throw e
+                    CloudSection(
+                        connectionId = c.id,
+                        connectionName = c.name,
+                        connected = true,
+                        agents = emptyList(),
+                        hint = e.message ?: "拉取对端专家失败",
+                    )
+                } catch (e: Exception) {
+                    CloudSection(
+                        connectionId = c.id,
+                        connectionName = c.name,
+                        connected = true,
+                        agents = emptyList(),
+                        hint = e.message ?: "拉取对端专家失败",
+                    )
+                }
+            }
+        }
     }
 
     suspend fun threads(agentId: String, limit: Int = 100): List<ThreadSummary> {

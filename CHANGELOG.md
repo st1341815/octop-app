@@ -2,6 +2,34 @@
 
 > 开发口径记录（症状 / 根因 / 实测数据 / 踩坑），最新在顶部。
 
+### v1.1.8 — 专家页新增「团队」「云端」两个页签
+
+需求：手机上只能看到专家列表，系统里的**团队**（多专家协作）和**云端**（对端 Octop 的专家/团队）看不到，也没有入口。
+
+改法：
+- 专家页顶部加三页签 `TabRow`：**专家 / 团队 / 云端**（对齐网页端对话页的 scope 分组）。
+  - **专家 / 团队**：同一个 `GET /api/agents?scope=mine` 响应，按 `kind`（`expert` | `team`）分组。
+    团队本身就是一条 agent 行（`agent_id` 即团队 id，`/api/agents/{id}/threads` 与专家通用），
+    所以团队点进去的会话列表 / 聊天 / 模型切换 / 附件全部复用现有链路，**没有新增后端接口**。
+    团队卡片多一行「成员：…」（服务端只对 `kind=team` 下发 `members`）。
+  - **云端**：`GET /api/bridge/connections` 拿云端协同连接，再对**已连接**的连接调
+    `GET /api/bridge/connections/{id}/agents` 拿对端专家/团队；按连接分段展示，
+    段头是连接名 + 已连接/未连接。单条连接拉取失败只在该段显示错误，不炸整页；
+    未连接的连接不发请求（隧道必然失败），只显示「未连接」。
+    没配云端协同 → 空态「还没有云端协同」；账号没有 bridge 权限 → 403 单独文案提示。
+- 云端专家的 `agent_id` 是 `bridge:{connection_id}:{remote_agent_id}`：服务端中间件
+  （`api/middleware/bridge_proxy.py`）把 `/api/agents/bridge:…/…` 透明代理到对端，
+  `/api/agents/{id}/chat/ws` 的 WS 也走 `_bridge_chat_ws` → 会话/历史/发消息不用另写协议。
+- 路由参数 encode/decode：`bridge:cid:aid` 带冒号，`nav.navigate` 前 `Uri.encode`、落地页 `Uri.decode`，
+  避免冒号被当成 scheme 分隔符。
+- 云端专家的模型列表改从对端取（`GET /api/bridge/connections/{id}/providers/resolved`），
+  否则下拉里全是本地 provider，选完发给对端的 `model_ref` 对不上。
+- `OctopApp.cloudAgents` 缓存云端列表，`agentById()` 两处都找（会话页标题 / 欢迎语要用）。
+
+实测（本机 `127.0.0.1:8089`）：
+- `GET /api/agents?scope=mine` 返回 7 条，其中 `B9QDNS kind=team`（带 `members`）；`GET /api/agents/B9QDNS/threads` 正常返回团队线程 → 团队走原链路成立。
+- `GET /api/bridge/connections` 返回 `[]`（本机未配云端协同）→ 云端页走空态。
+
 ### v1.1.7 — 闪退：`ForegroundServiceDidNotStopInTimeException`（保活服务超时未停止）
 
 崩溃原文（v1.1.5 / Android 17 SDK 37）：
