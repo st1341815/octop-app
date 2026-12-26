@@ -1,6 +1,6 @@
 # Octop for Android
 
-![release](https://img.shields.io/badge/release-v1.1.13-blue)
+![release](https://img.shields.io/badge/release-v1.1.14-blue)
 ![platform](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3ddc84)
 ![lang](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff)
 
@@ -113,6 +113,6 @@ CHANGELOG.md                   # 每个版本的根因与实测记录
 
 ## 版本
 
-- 当前：**v1.1.13** — 深浅色手动切换（跟随系统 / 浅色 / 深色；v1.1.12 深色下专家回复正文纯白）
+- 当前：**v1.1.14** — 底部输入栏对齐修复（附件 / 输入框 / 发送同一水平线）
 - 完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 - 下载：[Releases](../../releases)

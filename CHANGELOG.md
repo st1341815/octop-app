@@ -2,6 +2,19 @@
 
 > 开发口径记录（症状 / 根因 / 实测数据 / 踩坑），最新在顶部。
 
+### v1.1.14 — 底部输入栏三个控件对齐到同一水平线
+
+症状：底部输入栏里「附件按钮 / 输入框 / 发送按钮」不在同一条水平线上。
+
+根因：`ChatInputBar` 的 Row 用 `Alignment.Bottom` 对齐，但三者高度不同 —— 附件按钮 44dp、`OutlinedTextField`
+最小高度 56dp、发送/停止按钮 46dp → 底边齐、中心线不齐，视觉上错位。
+
+改法：
+- 对齐改 `Alignment.CenterVertically`（三者垂直中心线对齐）。
+- 附件按钮从 `IconButton` 换成 `Box(44dp) + clickable`（M3 IconButton 有 48dp 最小触控区，会跟 44dp 的发送键错开）；
+- 发送 / 停止按钮 46dp → 44dp，跟附件按钮同尺寸；
+- 附件禁用态 tint 手动给 `text3`（原来 IconButton 的 disabled 自动变淡没了）。
+
 ### v1.1.13 — 深浅色手动切换（跟随系统 / 浅色 / 深色）
 
 背景：v1.1.11 起有两套 Blueprint 配色，但 `OctopTheme` 只读 `isSystemInDarkTheme()` —— App 内没有开关，

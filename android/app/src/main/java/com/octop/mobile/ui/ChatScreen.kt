@@ -711,14 +711,21 @@ private fun ChatInputBar(
     Surface(color = Blueprint.colors.panel, tonalElevation = 0.dp) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.Bottom,
+            // 三个控件垂直居中：原先 Bottom 对齐，输入框 56dp、按钮 44/46dp → 视觉不在一条水平线上
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(
-                onClick = onPickAttachment,
-                enabled = !uploading && !turnActive,
-                modifier = Modifier.size(44.dp),
+            val attachEnabled = !uploading && !turnActive
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clickable(enabled = attachEnabled, onClick = onPickAttachment),
+                contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Default.AttachFile, contentDescription = "添加附件")
+                Icon(
+                    Icons.Default.AttachFile,
+                    contentDescription = "添加附件",
+                    tint = if (attachEnabled) Blueprint.colors.text2 else Blueprint.colors.text3,
+                )
             }
             OutlinedTextField(
                 value = value,
@@ -733,7 +740,7 @@ private fun ChatInputBar(
             Spacer(Modifier.width(6.dp))
             if (turnActive) {
                 Box(
-                    Modifier.size(46.dp).background(Blueprint.colors.accentLine).clickable(onClick = onCancel),
+                    Modifier.size(44.dp).background(Blueprint.colors.accentLine).clickable(onClick = onCancel),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Default.Stop, contentDescription = "停止", tint = Blueprint.colors.accentInk)
@@ -742,7 +749,7 @@ private fun ChatInputBar(
                 val enabled = canSend && !uploading
                 Box(
                     Modifier
-                        .size(46.dp)
+                        .size(44.dp)
                         .background(if (enabled) Blueprint.colors.accent else Blueprint.colors.line)
                         .clickable(enabled = enabled, onClick = onSend),
                     contentAlignment = Alignment.Center,
