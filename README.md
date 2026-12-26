@@ -113,6 +113,6 @@ CHANGELOG.md                   # 每个版本的根因与实测记录
 
 ## 版本
 
-- 当前：**v1.1.11** — 换上 Blueprint 配色（深蓝图纸 / 图纸白，两套主题 + 26px 网格底纹）
+- 当前：**v1.1.11** — 换上 Blueprint 配色（深蓝图纸 / 图纸白，两套主题 + 26px 网格底纹）+ 线框顶栏 / 列表 + mono 标注
 - 完整变更记录：[CHANGELOG.md](CHANGELOG.md)
 - 下载：[Releases](../../releases)

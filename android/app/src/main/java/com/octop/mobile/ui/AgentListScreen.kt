@@ -1,6 +1,7 @@
 package com.octop.mobile.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -48,9 +49,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.octop.mobile.core.NetMode
 import com.octop.mobile.core.Prefs
 import com.octop.mobile.data.AgentSummary
@@ -139,7 +142,22 @@ fun AgentListScreen(
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text("专家") },
+                title = {
+                    Column {
+                        Text(
+                            "OCTOP / AGENTS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.2.sp,
+                            color = Blueprint.colors.text3,
+                        )
+                        Text(
+                            "专家",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                },
                 actions = {
                     IconButton(onClick = { refresh() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "刷新")
@@ -152,13 +170,26 @@ fun AgentListScreen(
         },
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
-            TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 AGENT_TABS.forEachIndexed { i, label ->
-                    Tab(
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        text = { Text(label) },
-                    )
+                    val on = tab == i
+                    Box(
+                        Modifier
+                            .border(1.dp, if (on) Blueprint.colors.accent else Blueprint.colors.line)
+                            .background(if (on) Blueprint.colors.accent else Color.Transparent)
+                            .clickable { tab = i }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (on) Blueprint.colors.accentInk else Blueprint.colors.text2,
+                        )
+                    }
                 }
             }
             when (tab) {
@@ -347,17 +378,24 @@ private fun stateLabel(state: String): String = when (state) {
 
 @Composable
 private fun AgentCard(a: AgentSummary, onClick: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth().clickable { onClick() }) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .border(1.dp, Blueprint.colors.line)
+            .background(Blueprint.colors.card)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(parseAgentColor(a.color)),
+                Modifier.size(34.dp).background(parseAgentColor(a.color)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     a.name.trim().take(1),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -409,10 +447,14 @@ private fun AgentCard(a: AgentSummary, onClick: () -> Unit) {
                     }
                 }
                 if (sub.isNotBlank()) {
-                    Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        sub,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = Blueprint.colors.text2,
+                    )
                 }
             }
-        }
     }
 }
 

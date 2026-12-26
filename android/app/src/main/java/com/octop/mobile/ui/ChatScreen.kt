@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -65,14 +66,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.octop.mobile.core.ThinkMode
 import com.octop.mobile.data.AgentSummary
@@ -152,11 +157,14 @@ fun ChatScreen(
                             state.agentName.ifBlank { "会话" },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            connLabel(state.conn),
+                            "● " + connLabel(state.conn),
                             style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.0.sp,
                             color = connColor(state.conn),
                         )
                     }
@@ -216,12 +224,12 @@ fun ChatScreen(
                             }
                         }
                         itemsIndexed(state.messages, key = { _, m -> m.id }) { _, m ->
-                            MessageItem(m, thinkMode, state.agentId) { viewer = it }
+                            MessageItem(m, thinkMode, state.agentId, state.agentName) { viewer = it }
                         }
                         if (state.turnActive) {
                             item(key = "__typing__") {
                                 Text(
-                                    "…",
+                                    "▍",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = Blueprint.colors.accentText,
                                 )
@@ -556,6 +564,7 @@ private fun MessageItem(
     m: ChatMessage,
     thinkMode: ThinkMode,
     agentId: String,
+    agentName: String = "",
     onImageClick: (Attachment) -> Unit = {},
 ) {
     when (m.role) {
@@ -619,7 +628,22 @@ private fun MessageItem(
         else -> {
             // 没东西可显示（思考过程设为「不显示」且这条只有思考）→ 别占出一行空白
             if (thinkMode == ThinkMode.HIDDEN && m.text.isBlank() && !m.streaming && m.attachments.isEmpty()) return
-            Column(Modifier.fillMaxWidth()) {
+            val bp = Blueprint.colors
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawLine(bp.lineStrong, Offset(0f, 0f), Offset(0f, size.height), 1.dp.toPx())
+                    }
+                    .padding(start = 11.dp),
+            ) {
+            Text(
+                agentName.ifBlank { "专家" },
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                letterSpacing = 1.2.sp,
+                color = bp.accentText,
+            )
             // 历史里内联在 assistant 消息上的图片（老数据 / 模型直接吐图）
             m.attachments.forEach { a -> MessageAttachment(agentId, a, wide = true) { onImageClick(a) } }
             if (thinkMode != ThinkMode.HIDDEN && m.thinking.isNotBlank()) {
@@ -708,12 +732,26 @@ private fun ChatInputBar(
             )
             Spacer(Modifier.width(6.dp))
             if (turnActive) {
-                FilledIconButton(onClick = onCancel) {
-                    Icon(Icons.Default.Stop, contentDescription = "停止")
+                Box(
+                    Modifier.size(46.dp).background(Blueprint.colors.accentLine).clickable(onClick = onCancel),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Stop, contentDescription = "停止", tint = Blueprint.colors.accentInk)
                 }
             } else {
-                FilledIconButton(onClick = onSend, enabled = canSend && !uploading) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "发送")
+                val enabled = canSend && !uploading
+                Box(
+                    Modifier
+                        .size(46.dp)
+                        .background(if (enabled) Blueprint.colors.accent else Blueprint.colors.line)
+                        .clickable(enabled = enabled, onClick = onSend),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "发送",
+                        tint = if (enabled) Blueprint.colors.accentInk else Blueprint.colors.text3,
+                    )
                 }
             }
         }

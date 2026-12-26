@@ -28,7 +28,28 @@
 
 对比度（WCAG AA ≥ 4.5:1）：Dark text 13.9 / text2 8.3 / text3 5.0；Light text 13.1 / text2 5.3 / text3 4.7。
 
-已知未做：顶栏和列表仍是 M3 结构（不是方案 E 里的线框卡片 + mono 标注），留到下一版。
+第二批（同一版内，顶栏 / 列表 / 输入栏也换成方案 E 的线框 + mono 标注）：
+
+- `AgentListScreen`：顶栏改成 `OCTOP / AGENTS`（mono 小标）+「专家」标题；`TabRow` 换成自绘方框页签
+  （选中 = 黄底 + accentInk 字，未选 = 透明 + line 边）；`AgentCard` 从 `Card` 改成
+  `border(line) + background(card)` 直角线框，头像 44dp 圆形 → 34dp 方形，状态行用 mono。
+- `ThreadListScreen`：副标题 `会话` → `THREADS · 03`（mono），线程卡去掉 `Card` 改线框。
+- `ChatScreen`：顶栏标题 titleLarge + SemiBold，连接状态前置 `●` 且 mono；assistant 消息左侧加一条
+  `lineStrong` 竖线 + mono 专家名；打字指示 `…` → `▍`；发送 / 停止按钮从 `FilledIconButton` 换成
+  直角方块（黄底 accentInk 图标，禁用时 line + text3）。
+- `LoginScreen`：顶部加 `OCTOP / LOGIN` mono 小标。
+
+实测（模拟器 emulator-5554 / Android 14 / 1080×2400，配 `tools/mock_octop.py` 假服务端跑登录后三屏）：
+
+- 没有 admin 密码进不去真服务端 → mock 只实现 `/api/health`、`/api/auth/login`、`/api/agents?scope=mine`、
+  `threads`、`history`、`/api/providers/resolved` + WS 握手（101 后挂着不断开，App 才显示「● 已连接」）。
+  模拟器里内网地址填 `http://10.0.2.2:18090`。
+- **坑 1**：`probe()` 判活是 `body.contains("\"ok\":true")` → mock 必须输出**紧凑 JSON**
+  （`separators=(",",":")`），带空格的 `{"ok": true}` 会判「内网不通」。
+- **坑 2**：`last_active` 服务端是 **epoch 秒**（`now_ts() = int(time.time())`）；mock 给毫秒 → 全显示「刚刚」。
+- 截图取色核对（PIL）与 Theme.kt 一致：浅色 #EEF3F8 背景 / #FAFCFE 卡片 / #F7FAFD 面板 / #E4EDF6 代码块 /
+  #FFF4DA 用户气泡；深色 #0C2438 / #0B2338 / #0A1E30 / #24343B；网格线 #182F42（0x0D 白叠深色底）。
+- 三屏 + 团队页签（成员行）+ 云端空态 + 代码块「复制」+「已思考 39 字」折叠 均正常。
 
 ### v1.1.10 — 图片可以点开看大图 + 保存到相册
 

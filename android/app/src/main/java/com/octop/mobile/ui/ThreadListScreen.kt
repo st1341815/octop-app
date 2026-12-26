@@ -1,5 +1,6 @@
 package com.octop.mobile.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -44,8 +46,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.octop.mobile.data.ApiException
 import com.octop.mobile.data.ThreadSummary
 import com.octop.mobile.octopApp
@@ -99,12 +104,15 @@ fun ThreadListScreen(
                             agent?.name ?: "会话",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            "会话",
+                            "THREADS · " + threads.size.toString().padStart(2, '0'),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.2.sp,
+                            color = Blueprint.colors.text3,
                         )
                     }
                 },
@@ -149,15 +157,10 @@ fun ThreadListScreen(
                         TextButton(onClick = { onOpenThread("new") }) { Text("开始新会话") }
                     }
                 }
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                else -> LazyColumn(contentPadding = PaddingValues(horizontal = 14.dp)) {
                     items(threads, key = { it.id }) { t ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth().clickable { onOpenThread(t.id) },
-                        ) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.fillMaxWidth().clickable { onOpenThread(t.id) }) {
+                            Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         t.title.ifBlank { "新会话" },
@@ -169,7 +172,8 @@ fun ThreadListScreen(
                                         Text(
                                             formatRelative(t.lastActive),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = Blueprint.colors.text2,
                                         )
                                         if (t.turnActive) {
                                             Spacer(Modifier.width(8.dp))
@@ -209,6 +213,7 @@ fun ThreadListScreen(
                                     }
                                 }
                             }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(Blueprint.colors.line))
                         }
                     }
                 }

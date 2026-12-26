@@ -31,10 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.octop.mobile.core.Prefs
 import com.octop.mobile.data.ApiException
 import com.octop.mobile.octopApp
@@ -116,6 +118,13 @@ fun LoginScreen(onLoggedIn: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Spacer(Modifier.height(24.dp))
+        Text(
+            "OCTOP / LOGIN",
+            style = MaterialTheme.typography.labelSmall,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 1.2.sp,
+            color = Blueprint.colors.accentText,
+        )
         Text("Octop", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text(
             "专家会话客户端",
