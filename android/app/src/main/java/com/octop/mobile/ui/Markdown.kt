@@ -104,10 +104,15 @@ fun inlineMd(text: String): AnnotatedString = buildAnnotatedString {
 @Composable
 fun MarkdownText(text: String, modifier: Modifier = Modifier) {
     val blocks = remember(text) { parseMdBlocks(text) }
+    val replyColor = Blueprint.colors.replyText
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         blocks.forEach { b ->
             when (b) {
-                is MdBlock.Prose -> Text(inlineMd(b.text), style = MaterialTheme.typography.bodyMedium)
+                is MdBlock.Prose -> Text(
+                    inlineMd(b.text),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = replyColor,
+                )
                 is MdBlock.Code -> CodeBlock(b.lang, b.code)
             }
         }

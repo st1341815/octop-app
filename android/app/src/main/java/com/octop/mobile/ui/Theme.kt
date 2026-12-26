@@ -48,6 +48,8 @@ data class BlueprintColors(
     val bubbleBg: Color,    // 用户消息块
     val bubbleLine: Color,
     val bubbleText: Color,
+    /** 专家（assistant）回复正文。深色下用纯白，比 [text] 的蓝白更「实」。 */
+    val replyText: Color,
     val codeBg: Color,
     val codeText: Color,
     val codeKey: Color,
@@ -74,6 +76,7 @@ val BlueprintDark = BlueprintColors(
     bubbleBg = Color(0xFF24343B),
     bubbleLine = Color(0xFF7A6330),
     bubbleText = Color(0xFFFFF3D6),
+    replyText = Color(0xFFFFFFFF),
     codeBg = Color(0xFF0A1E30),
     codeText = Color(0xFFA9C6E0),
     codeKey = Color(0xFFFFC857),
@@ -99,6 +102,7 @@ val BlueprintLight = BlueprintColors(
     bubbleBg = Color(0xFFFFF4DA),
     bubbleLine = Color(0xFFD9A23F),
     bubbleText = Color(0xFF3B2E10),
+    replyText = Color(0xFF0F2A44),
     codeBg = Color(0xFFE4EDF6),
     codeText = Color(0xFF274B6B),
     codeKey = Color(0xFF8A5200),

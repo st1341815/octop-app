@@ -2,6 +2,17 @@
 
 > 开发口径记录（症状 / 根因 / 实测数据 / 踩坑），最新在顶部。
 
+### v1.1.12 — 深色模式下专家回复正文改纯白
+
+症状：深色蓝图主题里专家回复正文吃的是 `text` 的蓝白 #E8F1FA，看着偏灰，要求改白。
+
+改法：
+- `BlueprintColors` 新增 `replyText` token：Dark = `#FFFFFF`，Light = `#0F2A44`（与 `text` 同，浅色不动）。
+- `MarkdownText` 的 Prose 段显式用 `Blueprint.colors.replyText` —— 原来是 `Text` 不设 color，
+  继承外层 onSurface（= text）。代码块 `codeText` / 思考过程 / 状态行等次要文字不动。
+
+实测：模拟器深色聊天页取色，#FFFFFF 出现在正文区域（`ui-dark-chat-112.png`）。
+
 ### v1.1.11 — 换上 Blueprint 配色（方案 E：深蓝图纸 / 图纸白）
 
 背景：UI 重设计的 5 个方案里选了 E（Blueprint，渲染图在 `generated/octop-android-redesign/`）。
