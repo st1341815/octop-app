@@ -19,6 +19,13 @@ enum class ThinkMode(val label: String) {
     HIDDEN("不显示"),
 }
 
+/** 外观：跟随系统（默认）/ 浅色 / 深色。 */
+enum class ThemeMode(val label: String) {
+    SYSTEM("跟随系统"),
+    LIGHT("浅色"),
+    DARK("深色"),
+}
+
 class Prefs(context: Context) {
     private val app = context.applicationContext
     private val plain: SharedPreferences =
@@ -92,6 +99,13 @@ class Prefs(context: Context) {
             ThinkMode.valueOf(plain.getString("think_mode", "FOLDED") ?: "FOLDED")
         }.getOrDefault(ThinkMode.FOLDED)
         set(v) = plain.edit().putString("think_mode", v.name).apply()
+
+    /** 外观（深/浅色）。默认跟随系统。 */
+    var themeMode: ThemeMode
+        get() = runCatching {
+            ThemeMode.valueOf(plain.getString("theme_mode", "SYSTEM") ?: "SYSTEM")
+        }.getOrDefault(ThemeMode.SYSTEM)
+        set(v) = plain.edit().putString("theme_mode", v.name).apply()
 
     val isLoggedIn: Boolean get() = token.isNotBlank()
 

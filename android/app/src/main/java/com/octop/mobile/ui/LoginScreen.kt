@@ -1,6 +1,7 @@
 package com.octop.mobile.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -108,6 +109,7 @@ fun LoginScreen(onLoggedIn: () -> Unit) {
         }
     }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -209,5 +211,7 @@ fun LoginScreen(onLoggedIn: () -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+        ThemeModeButton(Modifier.align(Alignment.TopEnd).systemBarsPadding())
     }
 }

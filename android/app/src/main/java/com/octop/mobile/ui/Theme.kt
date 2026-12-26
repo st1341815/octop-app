@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.octop.mobile.core.ThemeMode
 
 /**
  * Blueprint 设计系统（方案 E）的语义色板。
@@ -215,8 +216,12 @@ fun Modifier.blueprintGrid(colors: BlueprintColors): Modifier =
     }
 
 @Composable
-fun OctopTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun OctopTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
+    val dark = when (themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    }
     val bp = if (dark) BlueprintDark else BlueprintLight
     CompositionLocalProvider(LocalBlueprintColors provides bp) {
         MaterialTheme(

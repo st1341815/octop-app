@@ -9,8 +9,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.octop.mobile.svc.KeepAliveService
 import com.octop.mobile.ui.AppNav
+import com.octop.mobile.ui.LocalSetThemeMode
+import com.octop.mobile.ui.LocalThemeMode
 import com.octop.mobile.ui.OctopTheme
 
 class MainActivity : ComponentActivity() {
@@ -29,8 +36,20 @@ class MainActivity : ComponentActivity() {
             KeepAliveService.start(this)
         }
         setContent {
-            OctopTheme {
-                AppNav()
+            val prefs = app.prefs
+            var themeMode by remember { mutableStateOf(prefs.themeMode) }
+            OctopTheme(themeMode) {
+                CompositionLocalProvider(
+                    LocalThemeMode provides themeMode,
+                    LocalSetThemeMode provides { m ->
+                        if (m != themeMode) {
+                            themeMode = m
+                            prefs.themeMode = m
+                        }
+                    },
+                ) {
+                    AppNav()
+                }
             }
         }
     }

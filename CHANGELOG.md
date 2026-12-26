@@ -2,6 +2,20 @@
 
 > 开发口径记录（症状 / 根因 / 实测数据 / 踩坑），最新在顶部。
 
+### v1.1.13 — 深浅色手动切换（跟随系统 / 浅色 / 深色）
+
+背景：v1.1.11 起有两套 Blueprint 配色，但 `OctopTheme` 只读 `isSystemInDarkTheme()` —— App 内没有开关，
+想换只能去系统设置里改。
+
+改法：
+- `core/Prefs.kt`：新增 `ThemeMode`（`SYSTEM` 默认 / `LIGHT` / `DARK`）+ `prefs.themeMode`（key `theme_mode`，读坏兜底 SYSTEM）。
+- `ui/Theme.kt`：`OctopTheme(themeMode = ThemeMode.SYSTEM)` —— 只有 SYSTEM 走 `isSystemInDarkTheme()`，另两档硬钉。
+- `ui/ThemeSwitch.kt`（新）：`LocalThemeMode` / `LocalSetThemeMode` 两个 CompositionLocal；`ThemeModeButton`
+  顶栏图标随当前档变（BrightnessAuto / LightMode / DarkMode），点开菜单三选一、当前项打 ✓；
+  `ThemeModeSelector` 给设置对话框用（FilterChip，跟网络模式同款）。
+- `MainActivity`：`themeMode` 是 Compose state，注入两个 Local；切换时写 `prefs.themeMode` → 立即换色，重启后保持。
+- 入口三处：专家列表顶栏（刷新按钮左边）、登录页右上角、设置对话框「外观」一节（点保存生效）。
+
 ### v1.1.12 — 深色模式下专家回复正文改纯白
 
 症状：深色蓝图主题里专家回复正文吃的是 `text` 的蓝白 #E8F1FA，看着偏灰，要求改白。

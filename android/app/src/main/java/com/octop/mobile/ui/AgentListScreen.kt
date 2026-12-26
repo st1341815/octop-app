@@ -159,6 +159,7 @@ fun AgentListScreen(
                     }
                 },
                 actions = {
+                    ThemeModeButton()
                     IconButton(onClick = { refresh() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "刷新")
                     }
@@ -470,6 +471,8 @@ fun SettingsDialog(
     var wan by remember { mutableStateOf(prefs.wanUrl) }
     var keep by remember { mutableStateOf(prefs.keepAlive) }
     var think by remember { mutableStateOf(prefs.thinkMode) }
+    var theme by remember { mutableStateOf(prefs.themeMode) }
+    val setTheme = LocalSetThemeMode.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -502,6 +505,8 @@ fun SettingsDialog(
                     Text("后台保持连接", modifier = Modifier.weight(1f))
                     Switch(checked = keep, onCheckedChange = { keep = it })
                 }
+                Text("外观", style = MaterialTheme.typography.labelLarge)
+                ThemeModeSelector(theme) { theme = it }
                 Text("思考过程", style = MaterialTheme.typography.labelLarge)
                 ThinkModeSelector(think) { think = it }
                 Text(
@@ -521,6 +526,7 @@ fun SettingsDialog(
                 prefs.wanUrl = wan
                 prefs.keepAlive = keep
                 prefs.thinkMode = think
+                setTheme(theme)
                 val app = ctx.octopApp
                 app.api.invalidateBase()
                 if (keep) KeepAliveService.start(ctx) else KeepAliveService.stop(ctx)
